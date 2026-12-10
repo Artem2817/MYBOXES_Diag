@@ -1,9 +1,15 @@
+# Текущие DUT 0.3.4 и стенд 0.3.3
+
+Готовы отдельные HEX проверяемых V1, V2 и V2 Vib. Все работают с одним V2-тестером и EXE версии 0.3.3. [Выбор HEX, запуск и охват](docs/BENCH-DUT-0.3.4.ru.md). 128 программных тестов проходят; аппаратных испытаний пока не было. Ниже сохранена документация предыдущих этапов.
+
 # MYBOXES Diag
 
-Диагностика Mini, Mini v2 и Mini v2 Vib: приложение **0.2.2**, диагностическая прошивка **0.2.1**.
+Новый стенд из двух плат: приложение ПК **0.3.1** и отдельная прошивка **V2-тестера**. Прошивки проверяемых V1/V2/V2 Vib разрабатываются последними.
 
-[Скачать и запустить](https://artem2817.github.io/MYBOXES_Ardupilot/diagnostics.html) · [Releases](https://github.com/Artem2817/MYBOXES_Diag/releases) · [Полная инструкция](README.ru.md)
+[Новая система и запуск](docs/BENCH-0.3.ru.md) · [Releases опубликованных версий](https://github.com/Artem2817/MYBOXES_Diag/releases)
 
 Исходники, профили, тесты и упаковка ведутся здесь от Artem2817. Разработано с помощью AI. Это диагностический комплект; для полёта выбирайте ArduPilot или INAV в общем каталоге.
 
-Проверки: python3 -m pip install -r requirements-dev.txt, затем QT_QPA_PLATFORM=offscreen PYTHONPATH=pc python3 -m pytest tests -q.
+Новая программа запускается через `pc/run.py`. Старая сохранена в `pc/run_legacy.py`; обратной совместимости протоколов нет. Автоматической прошивки устройств нет.
+
+Проверки: `python -m pip install -r requirements-dev.txt`, затем `python -m pytest tests -q`. Старые тесты находятся в `legacy_tests`.

@@ -1,0 +1,5167 @@
+{
+  "schema_version": 1,
+  "status": "implemented_v2_tester_dut_pc_hardware_validation_pending",
+  "date": "2026-12-09",
+  "tester_profile": "MyboxH743_mini_v2",
+  "legacy_diagnostics_compatibility": false,
+  "decisions": {
+    "adc_source": "external_operator",
+    "adc_mode": "display_voltage_only_no_reference_entry_no_automatic_pass",
+    "v1_pwm14": "manual_external",
+    "external_cables": "same_function_ports_cross_signals_inside_harness",
+    "old_files": "leave_until_replaced",
+    "simplicity": "ordinary_cables_and_external_instruments_no_custom_measurement_board",
+    "i2c_branch_selection": "manual",
+    "osd_video": "camera_and_monitor_operator_confirmation",
+    "heater_current": "operator_reads_bench_supply"
+  },
+  "sources": {
+    "hwdef_repo": "https://github.com/Artem2817/MYBOXES_Ardupilot",
+    "hwdef_ref": "d730fc57ba2bdba6a80551867e638af3bf05425e",
+    "v1_pcb": "git:d77c0b5:MYBOX_H743.PcbDoc",
+    "v2_pcb": "MYBOX_H743.PcbDoc",
+    "v2_pcb_sha256": "a919d4e63449e8dd7461d5246a107fdd9a52982377545481b8464644cef65f69",
+    "hardware_head": "cbc62c2a53b8e8c3570b72843d051dba957c19fe"
+  },
+  "boards": [
+    {
+      "id": "MyboxH743_mini",
+      "revision": "v1",
+      "board_id": 1478,
+      "source": "sources/MyboxH743_mini.hwdef.dat",
+      "sha256": "381f23b293c91b87ba5fe06297689812a40a2cc3a4aee86794a7f667e639ceb3",
+      "serial_order": [
+        "OTG1",
+        "UART7",
+        "USART2",
+        "UART4",
+        "UART8",
+        "USART1",
+        "OTG2"
+      ],
+      "pins": [
+        {
+          "text": "PA11 OTG_FS_DM OTG1",
+          "line": 32,
+          "pin": "PA11",
+          "signal": "OTG_FS_DM"
+        },
+        {
+          "text": "PA12 OTG_FS_DP OTG1",
+          "line": 33,
+          "pin": "PA12",
+          "signal": "OTG_FS_DP"
+        },
+        {
+          "text": "PA13 JTMS-SWDIO SWD",
+          "line": 35,
+          "pin": "PA13",
+          "signal": "JTMS-SWDIO"
+        },
+        {
+          "text": "PA14 JTCK-SWCLK SWD",
+          "line": 36,
+          "pin": "PA14",
+          "signal": "JTCK-SWCLK"
+        },
+        {
+          "text": "PA5 SPI1_SCK SPI1",
+          "line": 39,
+          "pin": "PA5",
+          "signal": "SPI1_SCK"
+        },
+        {
+          "text": "PA6 SPI1_MISO SPI1",
+          "line": 40,
+          "pin": "PA6",
+          "signal": "SPI1_MISO"
+        },
+        {
+          "text": "PD7 SPI1_MOSI SPI1",
+          "line": 41,
+          "pin": "PD7",
+          "signal": "SPI1_MOSI"
+        },
+        {
+          "text": "PC15 IMU1_CS CS",
+          "line": 42,
+          "pin": "PC15",
+          "signal": "IMU1_CS"
+        },
+        {
+          "text": "PB12 MAX7456_CS CS",
+          "line": 45,
+          "pin": "PB12",
+          "signal": "MAX7456_CS"
+        },
+        {
+          "text": "PB13 SPI2_SCK SPI2",
+          "line": 46,
+          "pin": "PB13",
+          "signal": "SPI2_SCK"
+        },
+        {
+          "text": "PB14 SPI2_MISO SPI2",
+          "line": 47,
+          "pin": "PB14",
+          "signal": "SPI2_MISO"
+        },
+        {
+          "text": "PB15 SPI2_MOSI SPI2",
+          "line": 48,
+          "pin": "PB15",
+          "signal": "SPI2_MOSI"
+        },
+        {
+          "text": "PB6 I2C1_SCL I2C1",
+          "line": 54,
+          "pin": "PB6",
+          "signal": "I2C1_SCL"
+        },
+        {
+          "text": "PB7 I2C1_SDA I2C1",
+          "line": 55,
+          "pin": "PB7",
+          "signal": "I2C1_SDA"
+        },
+        {
+          "text": "PB10 I2C2_SCL I2C2",
+          "line": 58,
+          "pin": "PB10",
+          "signal": "I2C2_SCL"
+        },
+        {
+          "text": "PB11 I2C2_SDA I2C2",
+          "line": 59,
+          "pin": "PB11",
+          "signal": "I2C2_SDA"
+        },
+        {
+          "text": "PC0 BATT_VOLTAGE_SENS ADC1 SCALE(1)",
+          "line": 62,
+          "pin": "PC0",
+          "signal": "BATT_VOLTAGE_SENS"
+        },
+        {
+          "text": "PC1 BATT_CURRENT_SENS ADC1 SCALE(1)",
+          "line": 63,
+          "pin": "PC1",
+          "signal": "BATT_CURRENT_SENS"
+        },
+        {
+          "text": "PC4 PRESSURE_SENS ADC1 SCALE(2)",
+          "line": 71,
+          "pin": "PC4",
+          "signal": "PRESSURE_SENS"
+        },
+        {
+          "text": "PC5 RSSI_ADC ADC1",
+          "line": 74,
+          "pin": "PC5",
+          "signal": "RSSI_ADC"
+        },
+        {
+          "text": "PE4 LED1 OUTPUT HIGH GPIO(91)",
+          "line": 79,
+          "pin": "PE4",
+          "signal": "LED1"
+        },
+        {
+          "text": "PA10 USART1_RX USART1",
+          "line": 88,
+          "pin": "PA10",
+          "signal": "USART1_RX"
+        },
+        {
+          "text": "PA9  USART1_TX USART1",
+          "line": 89,
+          "pin": "PA9",
+          "signal": "USART1_TX"
+        },
+        {
+          "text": "PD5 USART2_TX USART2",
+          "line": 92,
+          "pin": "PD5",
+          "signal": "USART2_TX"
+        },
+        {
+          "text": "PD6 USART2_RX USART2",
+          "line": 93,
+          "pin": "PD6",
+          "signal": "USART2_RX"
+        },
+        {
+          "text": "PD4 USART2_RTS USART2",
+          "line": 94,
+          "pin": "PD4",
+          "signal": "USART2_RTS"
+        },
+        {
+          "text": "PD3 USART2_CTS USART2",
+          "line": 95,
+          "pin": "PD3",
+          "signal": "USART2_CTS"
+        },
+        {
+          "text": "PB8 UART4_RX UART4",
+          "line": 98,
+          "pin": "PB8",
+          "signal": "UART4_RX"
+        },
+        {
+          "text": "PB9 UART4_TX UART4",
+          "line": 99,
+          "pin": "PB9",
+          "signal": "UART4_TX"
+        },
+        {
+          "text": "PE7 UART7_RX UART7",
+          "line": 102,
+          "pin": "PE7",
+          "signal": "UART7_RX"
+        },
+        {
+          "text": "PE8 UART7_TX UART7",
+          "line": 103,
+          "pin": "PE8",
+          "signal": "UART7_TX"
+        },
+        {
+          "text": "PE9 UART7_RTS UART7",
+          "line": 104,
+          "pin": "PE9",
+          "signal": "UART7_RTS"
+        },
+        {
+          "text": "PE10 UART7_CTS UART7",
+          "line": 105,
+          "pin": "PE10",
+          "signal": "UART7_CTS"
+        },
+        {
+          "text": "PE0 UART8_RX UART8",
+          "line": 108,
+          "pin": "PE0",
+          "signal": "UART8_RX"
+        },
+        {
+          "text": "PE1 UART8_TX UART8",
+          "line": 109,
+          "pin": "PE1",
+          "signal": "UART8_TX"
+        },
+        {
+          "text": "PD0 CAN1_RX CAN1",
+          "line": 112,
+          "pin": "PD0",
+          "signal": "CAN1_RX"
+        },
+        {
+          "text": "PD1 CAN1_TX CAN1",
+          "line": 113,
+          "pin": "PD1",
+          "signal": "CAN1_TX"
+        },
+        {
+          "text": "PB3 GPIO_CAN1_SILENT OUTPUT PUSHPULL SPEED_LOW LOW GPIO(70)",
+          "line": 114,
+          "pin": "PB3",
+          "signal": "GPIO_CAN1_SILENT"
+        },
+        {
+          "text": "PD10 CAN2_TX CAN2",
+          "line": 117,
+          "pin": "PD10",
+          "signal": "CAN2_TX"
+        },
+        {
+          "text": "PD9 CAN2_RX CAN2",
+          "line": 118,
+          "pin": "PD9",
+          "signal": "CAN2_RX"
+        },
+        {
+          "text": "PB4 TIM3_CH1 TIM3 PWM(1) GPIO(50)",
+          "line": 121,
+          "pin": "PB4",
+          "signal": "TIM3_CH1"
+        },
+        {
+          "text": "PB5 TIM3_CH2 TIM3 PWM(2) GPIO(51)",
+          "line": 122,
+          "pin": "PB5",
+          "signal": "TIM3_CH2"
+        },
+        {
+          "text": "PC7 TIM8_CH2 TIM8 PWM(3) GPIO(52)",
+          "line": 123,
+          "pin": "PC7",
+          "signal": "TIM8_CH2"
+        },
+        {
+          "text": "PC6 TIM8_CH1 TIM8 PWM(4) GPIO(53)",
+          "line": 124,
+          "pin": "PC6",
+          "signal": "TIM8_CH1"
+        },
+        {
+          "text": "PD15 TIM4_CH4 TIM4 PWM(5) GPIO(54)",
+          "line": 125,
+          "pin": "PD15",
+          "signal": "TIM4_CH4"
+        },
+        {
+          "text": "PD14 TIM4_CH3 TIM4 PWM(6) GPIO(55)",
+          "line": 126,
+          "pin": "PD14",
+          "signal": "TIM4_CH3"
+        },
+        {
+          "text": "PE5 TIM15_CH1 TIM15 PWM(7) GPIO(56)",
+          "line": 127,
+          "pin": "PE5",
+          "signal": "TIM15_CH1"
+        },
+        {
+          "text": "PE6 TIM15_CH2 TIM15 PWM(8) GPIO(57)",
+          "line": 128,
+          "pin": "PE6",
+          "signal": "TIM15_CH2"
+        },
+        {
+          "text": "PE14 TIM1_CH4 TIM1 PWM(9) GPIO(58)",
+          "line": 129,
+          "pin": "PE14",
+          "signal": "TIM1_CH4"
+        },
+        {
+          "text": "PE13 TIM1_CH3 TIM1 PWM(10) GPIO(59)",
+          "line": 130,
+          "pin": "PE13",
+          "signal": "TIM1_CH3"
+        },
+        {
+          "text": "PE11 TIM1_CH2 TIM1 PWM(11) GPIO(60)",
+          "line": 131,
+          "pin": "PE11",
+          "signal": "TIM1_CH2"
+        },
+        {
+          "text": "PA0 TIM5_CH1 TIM5 PWM(12) GPIO(61)",
+          "line": 132,
+          "pin": "PA0",
+          "signal": "TIM5_CH1"
+        },
+        {
+          "text": "PA1 TIM5_CH2 TIM5 PWM(13) GPIO(62)",
+          "line": 133,
+          "pin": "PA1",
+          "signal": "TIM5_CH2"
+        },
+        {
+          "text": "PA2 TIM5_CH3 TIM5 PWM(14) GPIO(63)",
+          "line": 134,
+          "pin": "PA2",
+          "signal": "TIM5_CH3"
+        },
+        {
+          "text": "PA3 TIM2_CH4 TIM2 RCININT PULLDOWN LOW",
+          "line": 135,
+          "pin": "PA3",
+          "signal": "TIM2_CH4"
+        },
+        {
+          "text": "PA15 BUZZER OUTPUT GPIO(80) LOW",
+          "line": 138,
+          "pin": "PA15",
+          "signal": "BUZZER"
+        },
+        {
+          "text": "PC8 SDMMC1_D0 SDMMC1",
+          "line": 142,
+          "pin": "PC8",
+          "signal": "SDMMC1_D0"
+        },
+        {
+          "text": "PC9 SDMMC1_D1 SDMMC1",
+          "line": 143,
+          "pin": "PC9",
+          "signal": "SDMMC1_D1"
+        },
+        {
+          "text": "PC10 SDMMC1_D2 SDMMC1",
+          "line": 144,
+          "pin": "PC10",
+          "signal": "SDMMC1_D2"
+        },
+        {
+          "text": "PC11 SDMMC1_D3 SDMMC1",
+          "line": 145,
+          "pin": "PC11",
+          "signal": "SDMMC1_D3"
+        },
+        {
+          "text": "PC12 SDMMC1_CK SDMMC1",
+          "line": 146,
+          "pin": "PC12",
+          "signal": "SDMMC1_CK"
+        },
+        {
+          "text": "PD2 SDMMC1_CMD SDMMC1",
+          "line": 147,
+          "pin": "PD2",
+          "signal": "SDMMC1_CMD"
+        },
+        {
+          "text": "PE2 LED_SAFETY OUTPUT",
+          "line": 186,
+          "pin": "PE2",
+          "signal": "LED_SAFETY"
+        },
+        {
+          "text": "PE3 SAFETY_IN INPUT PULLDOWN",
+          "line": 187,
+          "pin": "PE3",
+          "signal": "SAFETY_IN"
+        }
+      ],
+      "pwm": [
+        {
+          "channel": 1,
+          "pin": "PB4",
+          "timer": "TIM3_CH1"
+        },
+        {
+          "channel": 2,
+          "pin": "PB5",
+          "timer": "TIM3_CH2"
+        },
+        {
+          "channel": 3,
+          "pin": "PC7",
+          "timer": "TIM8_CH2"
+        },
+        {
+          "channel": 4,
+          "pin": "PC6",
+          "timer": "TIM8_CH1"
+        },
+        {
+          "channel": 5,
+          "pin": "PD15",
+          "timer": "TIM4_CH4"
+        },
+        {
+          "channel": 6,
+          "pin": "PD14",
+          "timer": "TIM4_CH3"
+        },
+        {
+          "channel": 7,
+          "pin": "PE5",
+          "timer": "TIM15_CH1"
+        },
+        {
+          "channel": 8,
+          "pin": "PE6",
+          "timer": "TIM15_CH2"
+        },
+        {
+          "channel": 9,
+          "pin": "PE14",
+          "timer": "TIM1_CH4"
+        },
+        {
+          "channel": 10,
+          "pin": "PE13",
+          "timer": "TIM1_CH3"
+        },
+        {
+          "channel": 11,
+          "pin": "PE11",
+          "timer": "TIM1_CH2"
+        },
+        {
+          "channel": 12,
+          "pin": "PA0",
+          "timer": "TIM5_CH1"
+        },
+        {
+          "channel": 13,
+          "pin": "PA1",
+          "timer": "TIM5_CH2"
+        },
+        {
+          "channel": 14,
+          "pin": "PA2",
+          "timer": "TIM5_CH3"
+        }
+      ]
+    },
+    {
+      "id": "MyboxH743_mini_v2",
+      "revision": "v2",
+      "board_id": 1479,
+      "source": "sources/MyboxH743_mini_v2.hwdef.dat",
+      "sha256": "fd02f054305f70b109e65f5eea5c12280673af8045bfed1f46f9221f441419ac",
+      "serial_order": [
+        "OTG1",
+        "USART2",
+        "UART7",
+        "USART1",
+        "UART8",
+        "USART3",
+        "OTG2"
+      ],
+      "pins": [
+        {
+          "text": "PA11 OTG_FS_DM OTG1",
+          "line": 16,
+          "pin": "PA11",
+          "signal": "OTG_FS_DM"
+        },
+        {
+          "text": "PA12 OTG_FS_DP OTG1",
+          "line": 17,
+          "pin": "PA12",
+          "signal": "OTG_FS_DP"
+        },
+        {
+          "text": "PA13 JTMS-SWDIO SWD",
+          "line": 18,
+          "pin": "PA13",
+          "signal": "JTMS-SWDIO"
+        },
+        {
+          "text": "PA14 JTCK-SWCLK SWD",
+          "line": 19,
+          "pin": "PA14",
+          "signal": "JTCK-SWCLK"
+        },
+        {
+          "text": "PB13 SPI2_SCK SPI2",
+          "line": 22,
+          "pin": "PB13",
+          "signal": "SPI2_SCK"
+        },
+        {
+          "text": "PC2 SPI2_MISO SPI2",
+          "line": 23,
+          "pin": "PC2",
+          "signal": "SPI2_MISO"
+        },
+        {
+          "text": "PC3 SPI2_MOSI SPI2",
+          "line": 24,
+          "pin": "PC3",
+          "signal": "SPI2_MOSI"
+        },
+        {
+          "text": "PB12 IMU1_CS CS",
+          "line": 25,
+          "pin": "PB12",
+          "signal": "IMU1_CS"
+        },
+        {
+          "text": "PA5 SPI1_SCK SPI1",
+          "line": 28,
+          "pin": "PA5",
+          "signal": "SPI1_SCK"
+        },
+        {
+          "text": "PA6 SPI1_MISO SPI1",
+          "line": 29,
+          "pin": "PA6",
+          "signal": "SPI1_MISO"
+        },
+        {
+          "text": "PA7 SPI1_MOSI SPI1",
+          "line": 30,
+          "pin": "PA7",
+          "signal": "SPI1_MOSI"
+        },
+        {
+          "text": "PA4 IMU2_CS CS",
+          "line": 31,
+          "pin": "PA4",
+          "signal": "IMU2_CS"
+        },
+        {
+          "text": "PE12 SPI4_SCK SPI4",
+          "line": 34,
+          "pin": "PE12",
+          "signal": "SPI4_SCK"
+        },
+        {
+          "text": "PE13 SPI4_MISO SPI4",
+          "line": 35,
+          "pin": "PE13",
+          "signal": "SPI4_MISO"
+        },
+        {
+          "text": "PE14 SPI4_MOSI SPI4",
+          "line": 36,
+          "pin": "PE14",
+          "signal": "SPI4_MOSI"
+        },
+        {
+          "text": "PE11 MAX7456_CS CS",
+          "line": 37,
+          "pin": "PE11",
+          "signal": "MAX7456_CS"
+        },
+        {
+          "text": "PD11 SENSOR_PWR_EN OUTPUT HIGH",
+          "line": 39,
+          "pin": "PD11",
+          "signal": "SENSOR_PWR_EN"
+        },
+        {
+          "text": "PB8 I2C1_SCL I2C1",
+          "line": 41,
+          "pin": "PB8",
+          "signal": "I2C1_SCL"
+        },
+        {
+          "text": "PB7 I2C1_SDA I2C1",
+          "line": 42,
+          "pin": "PB7",
+          "signal": "I2C1_SDA"
+        },
+        {
+          "text": "PB10 I2C2_SCL I2C2",
+          "line": 43,
+          "pin": "PB10",
+          "signal": "I2C2_SCL"
+        },
+        {
+          "text": "PB11 I2C2_SDA I2C2",
+          "line": 44,
+          "pin": "PB11",
+          "signal": "I2C2_SDA"
+        },
+        {
+          "text": "PD12 I2C4_SCL I2C4",
+          "line": 45,
+          "pin": "PD12",
+          "signal": "I2C4_SCL"
+        },
+        {
+          "text": "PB9 I2C4_SDA I2C4",
+          "line": 46,
+          "pin": "PB9",
+          "signal": "I2C4_SDA"
+        },
+        {
+          "text": "PC0 BATT_VOLTAGE_SENS ADC1 SCALE(1)",
+          "line": 52,
+          "pin": "PC0",
+          "signal": "BATT_VOLTAGE_SENS"
+        },
+        {
+          "text": "PC1 BATT_CURRENT_SENS ADC1 SCALE(1)",
+          "line": 53,
+          "pin": "PC1",
+          "signal": "BATT_CURRENT_SENS"
+        },
+        {
+          "text": "PC4 PRESSURE_SENS ADC1 SCALE(2)",
+          "line": 54,
+          "pin": "PC4",
+          "signal": "PRESSURE_SENS"
+        },
+        {
+          "text": "PC5 RSSI_ADC ADC1",
+          "line": 55,
+          "pin": "PC5",
+          "signal": "RSSI_ADC"
+        },
+        {
+          "text": "PE4 LED1 OUTPUT HIGH GPIO(91)",
+          "line": 67,
+          "pin": "PE4",
+          "signal": "LED1"
+        },
+        {
+          "text": "PE2 LED_SAFETY OUTPUT",
+          "line": 72,
+          "pin": "PE2",
+          "signal": "LED_SAFETY"
+        },
+        {
+          "text": "PE3 SAFETY_IN INPUT PULLDOWN",
+          "line": 73,
+          "pin": "PE3",
+          "signal": "SAFETY_IN"
+        },
+        {
+          "text": "PD5 USART2_TX USART2",
+          "line": 77,
+          "pin": "PD5",
+          "signal": "USART2_TX"
+        },
+        {
+          "text": "PD6 USART2_RX USART2",
+          "line": 78,
+          "pin": "PD6",
+          "signal": "USART2_RX"
+        },
+        {
+          "text": "PD4 USART2_RTS USART2",
+          "line": 79,
+          "pin": "PD4",
+          "signal": "USART2_RTS"
+        },
+        {
+          "text": "PD3 USART2_CTS USART2",
+          "line": 80,
+          "pin": "PD3",
+          "signal": "USART2_CTS"
+        },
+        {
+          "text": "PE8 UART7_TX UART7",
+          "line": 81,
+          "pin": "PE8",
+          "signal": "UART7_TX"
+        },
+        {
+          "text": "PE7 UART7_RX UART7",
+          "line": 82,
+          "pin": "PE7",
+          "signal": "UART7_RX"
+        },
+        {
+          "text": "PE9 UART7_RTS UART7",
+          "line": 83,
+          "pin": "PE9",
+          "signal": "UART7_RTS"
+        },
+        {
+          "text": "PE10 UART7_CTS UART7",
+          "line": 84,
+          "pin": "PE10",
+          "signal": "UART7_CTS"
+        },
+        {
+          "text": "PA9 USART1_TX USART1",
+          "line": 85,
+          "pin": "PA9",
+          "signal": "USART1_TX"
+        },
+        {
+          "text": "PA10 USART1_RX USART1",
+          "line": 86,
+          "pin": "PA10",
+          "signal": "USART1_RX"
+        },
+        {
+          "text": "PE1 UART8_TX UART8",
+          "line": 87,
+          "pin": "PE1",
+          "signal": "UART8_TX"
+        },
+        {
+          "text": "PE0 UART8_RX UART8",
+          "line": 88,
+          "pin": "PE0",
+          "signal": "UART8_RX"
+        },
+        {
+          "text": "PD8 USART3_TX USART3",
+          "line": 90,
+          "pin": "PD8",
+          "signal": "USART3_TX"
+        },
+        {
+          "text": "PD9 USART3_RX USART3",
+          "line": 91,
+          "pin": "PD9",
+          "signal": "USART3_RX"
+        },
+        {
+          "text": "PD0 CAN1_RX CAN1",
+          "line": 93,
+          "pin": "PD0",
+          "signal": "CAN1_RX"
+        },
+        {
+          "text": "PD1 CAN1_TX CAN1",
+          "line": 94,
+          "pin": "PD1",
+          "signal": "CAN1_TX"
+        },
+        {
+          "text": "PB5 CAN2_RX CAN2",
+          "line": 95,
+          "pin": "PB5",
+          "signal": "CAN2_RX"
+        },
+        {
+          "text": "PB6 CAN2_TX CAN2",
+          "line": 96,
+          "pin": "PB6",
+          "signal": "CAN2_TX"
+        },
+        {
+          "text": "PA8 GPIO_CAN1_SILENT OUTPUT PUSHPULL SPEED_LOW LOW GPIO(70)",
+          "line": 98,
+          "pin": "PA8",
+          "signal": "GPIO_CAN1_SILENT"
+        },
+        {
+          "text": "PD7 GPIO_CAN2_SILENT OUTPUT PUSHPULL SPEED_LOW LOW GPIO(71)",
+          "line": 99,
+          "pin": "PD7",
+          "signal": "GPIO_CAN2_SILENT"
+        },
+        {
+          "text": "PB14 TIM1_CH2N TIM1 PWM(1) GPIO(50)",
+          "line": 102,
+          "pin": "PB14",
+          "signal": "TIM1_CH2N"
+        },
+        {
+          "text": "PB15 TIM1_CH3N TIM1 PWM(2) GPIO(51)",
+          "line": 103,
+          "pin": "PB15",
+          "signal": "TIM1_CH3N"
+        },
+        {
+          "text": "PD13 TIM4_CH2 TIM4 PWM(3) GPIO(52)",
+          "line": 104,
+          "pin": "PD13",
+          "signal": "TIM4_CH2"
+        },
+        {
+          "text": "PD14 TIM4_CH3 TIM4 PWM(4) GPIO(53)",
+          "line": 105,
+          "pin": "PD14",
+          "signal": "TIM4_CH3"
+        },
+        {
+          "text": "PD15 TIM4_CH4 TIM4 PWM(5) GPIO(54)",
+          "line": 106,
+          "pin": "PD15",
+          "signal": "TIM4_CH4"
+        },
+        {
+          "text": "PC6 TIM8_CH1 TIM8 PWM(6) GPIO(55)",
+          "line": 107,
+          "pin": "PC6",
+          "signal": "TIM8_CH1"
+        },
+        {
+          "text": "PC7 TIM8_CH2 TIM8 PWM(7) GPIO(56)",
+          "line": 108,
+          "pin": "PC7",
+          "signal": "TIM8_CH2"
+        },
+        {
+          "text": "PA3 TIM5_CH4 TIM5 PWM(8) GPIO(57)",
+          "line": 109,
+          "pin": "PA3",
+          "signal": "TIM5_CH4"
+        },
+        {
+          "text": "PA2 TIM5_CH3 TIM5 PWM(9) GPIO(58)",
+          "line": 110,
+          "pin": "PA2",
+          "signal": "TIM5_CH3"
+        },
+        {
+          "text": "PA1 TIM5_CH2 TIM5 PWM(10) GPIO(59)",
+          "line": 111,
+          "pin": "PA1",
+          "signal": "TIM5_CH2"
+        },
+        {
+          "text": "PA0 TIM5_CH1 TIM5 PWM(11) GPIO(60)",
+          "line": 112,
+          "pin": "PA0",
+          "signal": "TIM5_CH1"
+        },
+        {
+          "text": "PE6 TIM15_CH2 TIM15 PWM(12) GPIO(61)",
+          "line": 113,
+          "pin": "PE6",
+          "signal": "TIM15_CH2"
+        },
+        {
+          "text": "PE5 TIM15_CH1 TIM15 PWM(13) GPIO(62)",
+          "line": 114,
+          "pin": "PE5",
+          "signal": "TIM15_CH1"
+        },
+        {
+          "text": "PB3 TIM2_CH2 TIM2 RCININT PULLDOWN LOW",
+          "line": 115,
+          "pin": "PB3",
+          "signal": "TIM2_CH2"
+        },
+        {
+          "text": "PB4 TIM3_CH1 TIM3 GPIO(77) ALARM",
+          "line": 117,
+          "pin": "PB4",
+          "signal": "TIM3_CH1"
+        },
+        {
+          "text": "PA15 HEATER OUTPUT LOW GPIO(80)",
+          "line": 120,
+          "pin": "PA15",
+          "signal": "HEATER"
+        },
+        {
+          "text": "PC8 SDMMC1_D0 SDMMC1",
+          "line": 127,
+          "pin": "PC8",
+          "signal": "SDMMC1_D0"
+        },
+        {
+          "text": "PC9 SDMMC1_D1 SDMMC1",
+          "line": 128,
+          "pin": "PC9",
+          "signal": "SDMMC1_D1"
+        },
+        {
+          "text": "PC10 SDMMC1_D2 SDMMC1",
+          "line": 129,
+          "pin": "PC10",
+          "signal": "SDMMC1_D2"
+        },
+        {
+          "text": "PC11 SDMMC1_D3 SDMMC1",
+          "line": 130,
+          "pin": "PC11",
+          "signal": "SDMMC1_D3"
+        },
+        {
+          "text": "PC12 SDMMC1_CK SDMMC1",
+          "line": 131,
+          "pin": "PC12",
+          "signal": "SDMMC1_CK"
+        },
+        {
+          "text": "PD2 SDMMC1_CMD SDMMC1",
+          "line": 132,
+          "pin": "PD2",
+          "signal": "SDMMC1_CMD"
+        }
+      ],
+      "pwm": [
+        {
+          "channel": 1,
+          "pin": "PB14",
+          "timer": "TIM1_CH2N"
+        },
+        {
+          "channel": 2,
+          "pin": "PB15",
+          "timer": "TIM1_CH3N"
+        },
+        {
+          "channel": 3,
+          "pin": "PD13",
+          "timer": "TIM4_CH2"
+        },
+        {
+          "channel": 4,
+          "pin": "PD14",
+          "timer": "TIM4_CH3"
+        },
+        {
+          "channel": 5,
+          "pin": "PD15",
+          "timer": "TIM4_CH4"
+        },
+        {
+          "channel": 6,
+          "pin": "PC6",
+          "timer": "TIM8_CH1"
+        },
+        {
+          "channel": 7,
+          "pin": "PC7",
+          "timer": "TIM8_CH2"
+        },
+        {
+          "channel": 8,
+          "pin": "PA3",
+          "timer": "TIM5_CH4"
+        },
+        {
+          "channel": 9,
+          "pin": "PA2",
+          "timer": "TIM5_CH3"
+        },
+        {
+          "channel": 10,
+          "pin": "PA1",
+          "timer": "TIM5_CH2"
+        },
+        {
+          "channel": 11,
+          "pin": "PA0",
+          "timer": "TIM5_CH1"
+        },
+        {
+          "channel": 12,
+          "pin": "PE6",
+          "timer": "TIM15_CH2"
+        },
+        {
+          "channel": 13,
+          "pin": "PE5",
+          "timer": "TIM15_CH1"
+        }
+      ]
+    },
+    {
+      "id": "MyboxH743_mini_v2_vib",
+      "revision": "v2_vib",
+      "board_id": 1480,
+      "source": "sources/MyboxH743_mini_v2_vib.hwdef.dat",
+      "sha256": "ddddd1af6e4e2fe44f0a2974662392f7ac201f5cc2809db8245aa90368abefdf",
+      "serial_order": [
+        "OTG1",
+        "USART2",
+        "UART7",
+        "USART1",
+        "UART8",
+        "USART3",
+        "OTG2"
+      ],
+      "pins": [
+        {
+          "text": "PA11 OTG_FS_DM OTG1",
+          "line": 16,
+          "pin": "PA11",
+          "signal": "OTG_FS_DM"
+        },
+        {
+          "text": "PA12 OTG_FS_DP OTG1",
+          "line": 17,
+          "pin": "PA12",
+          "signal": "OTG_FS_DP"
+        },
+        {
+          "text": "PA13 JTMS-SWDIO SWD",
+          "line": 18,
+          "pin": "PA13",
+          "signal": "JTMS-SWDIO"
+        },
+        {
+          "text": "PA14 JTCK-SWCLK SWD",
+          "line": 19,
+          "pin": "PA14",
+          "signal": "JTCK-SWCLK"
+        },
+        {
+          "text": "PB13 SPI2_SCK SPI2",
+          "line": 22,
+          "pin": "PB13",
+          "signal": "SPI2_SCK"
+        },
+        {
+          "text": "PC2 SPI2_MISO SPI2",
+          "line": 23,
+          "pin": "PC2",
+          "signal": "SPI2_MISO"
+        },
+        {
+          "text": "PC3 SPI2_MOSI SPI2",
+          "line": 24,
+          "pin": "PC3",
+          "signal": "SPI2_MOSI"
+        },
+        {
+          "text": "PB12 IMU1_CS CS",
+          "line": 25,
+          "pin": "PB12",
+          "signal": "IMU1_CS"
+        },
+        {
+          "text": "PA5 SPI1_SCK SPI1",
+          "line": 28,
+          "pin": "PA5",
+          "signal": "SPI1_SCK"
+        },
+        {
+          "text": "PA6 SPI1_MISO SPI1",
+          "line": 29,
+          "pin": "PA6",
+          "signal": "SPI1_MISO"
+        },
+        {
+          "text": "PA7 SPI1_MOSI SPI1",
+          "line": 30,
+          "pin": "PA7",
+          "signal": "SPI1_MOSI"
+        },
+        {
+          "text": "PA4 IMU2_CS CS",
+          "line": 31,
+          "pin": "PA4",
+          "signal": "IMU2_CS"
+        },
+        {
+          "text": "PE12 SPI4_SCK SPI4",
+          "line": 34,
+          "pin": "PE12",
+          "signal": "SPI4_SCK"
+        },
+        {
+          "text": "PE13 SPI4_MISO SPI4",
+          "line": 35,
+          "pin": "PE13",
+          "signal": "SPI4_MISO"
+        },
+        {
+          "text": "PE14 SPI4_MOSI SPI4",
+          "line": 36,
+          "pin": "PE14",
+          "signal": "SPI4_MOSI"
+        },
+        {
+          "text": "PE11 MAX7456_CS CS",
+          "line": 37,
+          "pin": "PE11",
+          "signal": "MAX7456_CS"
+        },
+        {
+          "text": "PD11 SENSOR_PWR_EN OUTPUT HIGH",
+          "line": 39,
+          "pin": "PD11",
+          "signal": "SENSOR_PWR_EN"
+        },
+        {
+          "text": "PB8 I2C1_SCL I2C1",
+          "line": 41,
+          "pin": "PB8",
+          "signal": "I2C1_SCL"
+        },
+        {
+          "text": "PB7 I2C1_SDA I2C1",
+          "line": 42,
+          "pin": "PB7",
+          "signal": "I2C1_SDA"
+        },
+        {
+          "text": "PB10 I2C2_SCL I2C2",
+          "line": 43,
+          "pin": "PB10",
+          "signal": "I2C2_SCL"
+        },
+        {
+          "text": "PB11 I2C2_SDA I2C2",
+          "line": 44,
+          "pin": "PB11",
+          "signal": "I2C2_SDA"
+        },
+        {
+          "text": "PD12 I2C4_SCL I2C4",
+          "line": 45,
+          "pin": "PD12",
+          "signal": "I2C4_SCL"
+        },
+        {
+          "text": "PB9 I2C4_SDA I2C4",
+          "line": 46,
+          "pin": "PB9",
+          "signal": "I2C4_SDA"
+        },
+        {
+          "text": "PC0 BATT_VOLTAGE_SENS ADC1 SCALE(1)",
+          "line": 52,
+          "pin": "PC0",
+          "signal": "BATT_VOLTAGE_SENS"
+        },
+        {
+          "text": "PC1 BATT_CURRENT_SENS ADC1 SCALE(1)",
+          "line": 53,
+          "pin": "PC1",
+          "signal": "BATT_CURRENT_SENS"
+        },
+        {
+          "text": "PC4 PRESSURE_SENS ADC1 SCALE(2)",
+          "line": 54,
+          "pin": "PC4",
+          "signal": "PRESSURE_SENS"
+        },
+        {
+          "text": "PC5 RSSI_ADC ADC1",
+          "line": 55,
+          "pin": "PC5",
+          "signal": "RSSI_ADC"
+        },
+        {
+          "text": "PE4 LED1 OUTPUT HIGH GPIO(91)",
+          "line": 67,
+          "pin": "PE4",
+          "signal": "LED1"
+        },
+        {
+          "text": "PE2 LED_SAFETY OUTPUT",
+          "line": 72,
+          "pin": "PE2",
+          "signal": "LED_SAFETY"
+        },
+        {
+          "text": "PE3 SAFETY_IN INPUT PULLDOWN",
+          "line": 73,
+          "pin": "PE3",
+          "signal": "SAFETY_IN"
+        },
+        {
+          "text": "PD5 USART2_TX USART2",
+          "line": 77,
+          "pin": "PD5",
+          "signal": "USART2_TX"
+        },
+        {
+          "text": "PD6 USART2_RX USART2",
+          "line": 78,
+          "pin": "PD6",
+          "signal": "USART2_RX"
+        },
+        {
+          "text": "PD4 USART2_RTS USART2",
+          "line": 79,
+          "pin": "PD4",
+          "signal": "USART2_RTS"
+        },
+        {
+          "text": "PD3 USART2_CTS USART2",
+          "line": 80,
+          "pin": "PD3",
+          "signal": "USART2_CTS"
+        },
+        {
+          "text": "PE8 UART7_TX UART7",
+          "line": 81,
+          "pin": "PE8",
+          "signal": "UART7_TX"
+        },
+        {
+          "text": "PE7 UART7_RX UART7",
+          "line": 82,
+          "pin": "PE7",
+          "signal": "UART7_RX"
+        },
+        {
+          "text": "PE9 UART7_RTS UART7",
+          "line": 83,
+          "pin": "PE9",
+          "signal": "UART7_RTS"
+        },
+        {
+          "text": "PE10 UART7_CTS UART7",
+          "line": 84,
+          "pin": "PE10",
+          "signal": "UART7_CTS"
+        },
+        {
+          "text": "PA9 USART1_TX USART1",
+          "line": 85,
+          "pin": "PA9",
+          "signal": "USART1_TX"
+        },
+        {
+          "text": "PA10 USART1_RX USART1",
+          "line": 86,
+          "pin": "PA10",
+          "signal": "USART1_RX"
+        },
+        {
+          "text": "PE1 UART8_TX UART8",
+          "line": 87,
+          "pin": "PE1",
+          "signal": "UART8_TX"
+        },
+        {
+          "text": "PE0 UART8_RX UART8",
+          "line": 88,
+          "pin": "PE0",
+          "signal": "UART8_RX"
+        },
+        {
+          "text": "PD8 USART3_TX USART3",
+          "line": 90,
+          "pin": "PD8",
+          "signal": "USART3_TX"
+        },
+        {
+          "text": "PD9 USART3_RX USART3",
+          "line": 91,
+          "pin": "PD9",
+          "signal": "USART3_RX"
+        },
+        {
+          "text": "PD0 CAN1_RX CAN1",
+          "line": 93,
+          "pin": "PD0",
+          "signal": "CAN1_RX"
+        },
+        {
+          "text": "PD1 CAN1_TX CAN1",
+          "line": 94,
+          "pin": "PD1",
+          "signal": "CAN1_TX"
+        },
+        {
+          "text": "PB5 CAN2_RX CAN2",
+          "line": 95,
+          "pin": "PB5",
+          "signal": "CAN2_RX"
+        },
+        {
+          "text": "PB6 CAN2_TX CAN2",
+          "line": 96,
+          "pin": "PB6",
+          "signal": "CAN2_TX"
+        },
+        {
+          "text": "PA8 GPIO_CAN1_SILENT OUTPUT PUSHPULL SPEED_LOW LOW GPIO(70)",
+          "line": 98,
+          "pin": "PA8",
+          "signal": "GPIO_CAN1_SILENT"
+        },
+        {
+          "text": "PD7 GPIO_CAN2_SILENT OUTPUT PUSHPULL SPEED_LOW LOW GPIO(71)",
+          "line": 99,
+          "pin": "PD7",
+          "signal": "GPIO_CAN2_SILENT"
+        },
+        {
+          "text": "PB14 TIM1_CH2N TIM1 PWM(1) GPIO(50)",
+          "line": 102,
+          "pin": "PB14",
+          "signal": "TIM1_CH2N"
+        },
+        {
+          "text": "PB15 TIM1_CH3N TIM1 PWM(2) GPIO(51)",
+          "line": 103,
+          "pin": "PB15",
+          "signal": "TIM1_CH3N"
+        },
+        {
+          "text": "PD13 TIM4_CH2 TIM4 PWM(3) GPIO(52)",
+          "line": 104,
+          "pin": "PD13",
+          "signal": "TIM4_CH2"
+        },
+        {
+          "text": "PD14 TIM4_CH3 TIM4 PWM(4) GPIO(53)",
+          "line": 105,
+          "pin": "PD14",
+          "signal": "TIM4_CH3"
+        },
+        {
+          "text": "PD15 TIM4_CH4 TIM4 PWM(5) GPIO(54)",
+          "line": 106,
+          "pin": "PD15",
+          "signal": "TIM4_CH4"
+        },
+        {
+          "text": "PC6 TIM8_CH1 TIM8 PWM(6) GPIO(55)",
+          "line": 107,
+          "pin": "PC6",
+          "signal": "TIM8_CH1"
+        },
+        {
+          "text": "PC7 TIM8_CH2 TIM8 PWM(7) GPIO(56)",
+          "line": 108,
+          "pin": "PC7",
+          "signal": "TIM8_CH2"
+        },
+        {
+          "text": "PA3 TIM5_CH4 TIM5 PWM(8) GPIO(57)",
+          "line": 109,
+          "pin": "PA3",
+          "signal": "TIM5_CH4"
+        },
+        {
+          "text": "PA2 TIM5_CH3 TIM5 PWM(9) GPIO(58)",
+          "line": 110,
+          "pin": "PA2",
+          "signal": "TIM5_CH3"
+        },
+        {
+          "text": "PA1 TIM5_CH2 TIM5 PWM(10) GPIO(59)",
+          "line": 111,
+          "pin": "PA1",
+          "signal": "TIM5_CH2"
+        },
+        {
+          "text": "PA0 TIM5_CH1 TIM5 PWM(11) GPIO(60)",
+          "line": 112,
+          "pin": "PA0",
+          "signal": "TIM5_CH1"
+        },
+        {
+          "text": "PE6 TIM15_CH2 TIM15 PWM(12) GPIO(61)",
+          "line": 113,
+          "pin": "PE6",
+          "signal": "TIM15_CH2"
+        },
+        {
+          "text": "PE5 TIM15_CH1 TIM15 PWM(13) GPIO(62)",
+          "line": 114,
+          "pin": "PE5",
+          "signal": "TIM15_CH1"
+        },
+        {
+          "text": "PB3 TIM2_CH2 TIM2 RCININT PULLDOWN LOW",
+          "line": 115,
+          "pin": "PB3",
+          "signal": "TIM2_CH2"
+        },
+        {
+          "text": "PB4 TIM3_CH1 TIM3 GPIO(77) ALARM",
+          "line": 117,
+          "pin": "PB4",
+          "signal": "TIM3_CH1"
+        },
+        {
+          "text": "PA15 HEATER OUTPUT LOW GPIO(80)",
+          "line": 120,
+          "pin": "PA15",
+          "signal": "HEATER"
+        },
+        {
+          "text": "PC8 SDMMC1_D0 SDMMC1",
+          "line": 127,
+          "pin": "PC8",
+          "signal": "SDMMC1_D0"
+        },
+        {
+          "text": "PC9 SDMMC1_D1 SDMMC1",
+          "line": 128,
+          "pin": "PC9",
+          "signal": "SDMMC1_D1"
+        },
+        {
+          "text": "PC10 SDMMC1_D2 SDMMC1",
+          "line": 129,
+          "pin": "PC10",
+          "signal": "SDMMC1_D2"
+        },
+        {
+          "text": "PC11 SDMMC1_D3 SDMMC1",
+          "line": 130,
+          "pin": "PC11",
+          "signal": "SDMMC1_D3"
+        },
+        {
+          "text": "PC12 SDMMC1_CK SDMMC1",
+          "line": 131,
+          "pin": "PC12",
+          "signal": "SDMMC1_CK"
+        },
+        {
+          "text": "PD2 SDMMC1_CMD SDMMC1",
+          "line": 132,
+          "pin": "PD2",
+          "signal": "SDMMC1_CMD"
+        }
+      ],
+      "pwm": [
+        {
+          "channel": 1,
+          "pin": "PB14",
+          "timer": "TIM1_CH2N"
+        },
+        {
+          "channel": 2,
+          "pin": "PB15",
+          "timer": "TIM1_CH3N"
+        },
+        {
+          "channel": 3,
+          "pin": "PD13",
+          "timer": "TIM4_CH2"
+        },
+        {
+          "channel": 4,
+          "pin": "PD14",
+          "timer": "TIM4_CH3"
+        },
+        {
+          "channel": 5,
+          "pin": "PD15",
+          "timer": "TIM4_CH4"
+        },
+        {
+          "channel": 6,
+          "pin": "PC6",
+          "timer": "TIM8_CH1"
+        },
+        {
+          "channel": 7,
+          "pin": "PC7",
+          "timer": "TIM8_CH2"
+        },
+        {
+          "channel": 8,
+          "pin": "PA3",
+          "timer": "TIM5_CH4"
+        },
+        {
+          "channel": 9,
+          "pin": "PA2",
+          "timer": "TIM5_CH3"
+        },
+        {
+          "channel": 10,
+          "pin": "PA1",
+          "timer": "TIM5_CH2"
+        },
+        {
+          "channel": 11,
+          "pin": "PA0",
+          "timer": "TIM5_CH1"
+        },
+        {
+          "channel": 12,
+          "pin": "PE6",
+          "timer": "TIM15_CH2"
+        },
+        {
+          "channel": 13,
+          "pin": "PE5",
+          "timer": "TIM15_CH1"
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "2",
+        "pcb_net": "TX2",
+        "signal": "TX",
+        "controller": "USART2",
+        "serial": 2,
+        "mcu_pin": "PD5"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "3",
+        "pcb_net": "RX2",
+        "signal": "RX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD6"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "3",
+        "pcb_net": "RX2",
+        "signal": "RX",
+        "controller": "USART2",
+        "serial": 2,
+        "mcu_pin": "PD6"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "2",
+        "pcb_net": "TX2",
+        "signal": "TX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD5"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "5",
+        "pcb_net": "RTS2",
+        "signal": "RTS",
+        "controller": "USART2",
+        "serial": 2,
+        "mcu_pin": "PD4"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "4",
+        "pcb_net": "CTS2",
+        "signal": "CTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD3"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "4",
+        "pcb_net": "CTS2",
+        "signal": "CTS",
+        "controller": "USART2",
+        "serial": 2,
+        "mcu_pin": "PD3"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "5",
+        "pcb_net": "RTS2",
+        "signal": "RTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD4"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "2",
+        "pcb_net": "TX7",
+        "signal": "TX",
+        "controller": "UART7",
+        "serial": 1,
+        "mcu_pin": "PE8"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "3",
+        "pcb_net": "RX7",
+        "signal": "RX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE7"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "3",
+        "pcb_net": "RX7",
+        "signal": "RX",
+        "controller": "UART7",
+        "serial": 1,
+        "mcu_pin": "PE7"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "2",
+        "pcb_net": "TX7",
+        "signal": "TX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE8"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "5",
+        "pcb_net": "RTS7",
+        "signal": "RTS",
+        "controller": "UART7",
+        "serial": 1,
+        "mcu_pin": "PE9"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "4",
+        "pcb_net": "CTS7",
+        "signal": "CTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE10"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "4",
+        "pcb_net": "CTS7",
+        "signal": "CTS",
+        "controller": "UART7",
+        "serial": 1,
+        "mcu_pin": "PE10"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "5",
+        "pcb_net": "RTS7",
+        "signal": "RTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "GPS1",
+      "port_id": "uart.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "2",
+        "pcb_net": "TX4",
+        "signal": "TX",
+        "controller": "UART4",
+        "serial": 3,
+        "mcu_pin": "PB9"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "3",
+        "pcb_net": "RX1",
+        "signal": "RX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA10"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "GPS1",
+      "port_id": "uart.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "3",
+        "pcb_net": "RX4",
+        "signal": "RX",
+        "controller": "UART4",
+        "serial": 3,
+        "mcu_pin": "PB8"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "2",
+        "pcb_net": "TX1",
+        "signal": "TX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "GPS2",
+      "port_id": "uart.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "2",
+        "pcb_net": "TX8",
+        "signal": "TX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE1"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "3",
+        "pcb_net": "RX8",
+        "signal": "RX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE0"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "GPS2",
+      "port_id": "uart.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "3",
+        "pcb_net": "RX8",
+        "signal": "RX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE0"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "2",
+        "pcb_net": "TX8",
+        "signal": "TX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE1"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "AUX",
+      "port_id": "uart.j14",
+      "dut": {
+        "connector": "J14",
+        "contact": "2",
+        "pcb_net": "TX1",
+        "signal": "TX",
+        "controller": "USART1",
+        "serial": 5,
+        "mcu_pin": "PA9"
+      },
+      "tester": {
+        "connector": "J14",
+        "contact": "3",
+        "pcb_net": "RX3",
+        "signal": "RX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "uart",
+      "port": "AUX",
+      "port_id": "uart.j14",
+      "dut": {
+        "connector": "J14",
+        "contact": "3",
+        "pcb_net": "RX1",
+        "signal": "RX",
+        "controller": "USART1",
+        "serial": 5,
+        "mcu_pin": "PA10"
+      },
+      "tester": {
+        "connector": "J14",
+        "contact": "2",
+        "pcb_net": "TX3",
+        "signal": "TX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD8"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM1",
+      "port_id": "pwm.1",
+      "dut": {
+        "connector": "J10",
+        "contact": "15",
+        "pcb_net": "PWM1_OUT",
+        "mcu_pin": "PB4",
+        "timer": "TIM3_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "14",
+        "pcb_net": "PWM1_OUT",
+        "mcu_pin": "PB14",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM12_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": "На тестере использовать TIM12, а не комплементарный выход TIM1."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM2",
+      "port_id": "pwm.2",
+      "dut": {
+        "connector": "J10",
+        "contact": "14",
+        "pcb_net": "PWM2_OUT",
+        "mcu_pin": "PB5",
+        "timer": "TIM3_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "13",
+        "pcb_net": "PWM2_OUT",
+        "mcu_pin": "PB15",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM12_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": "На тестере использовать TIM12, а не комплементарный выход TIM1."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM3",
+      "port_id": "pwm.3",
+      "dut": {
+        "connector": "J10",
+        "contact": "13",
+        "pcb_net": "PWM3_OUT",
+        "mcu_pin": "PC7",
+        "timer": "TIM8_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "12",
+        "pcb_net": "PWM3_OUT",
+        "mcu_pin": "PD13",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM4",
+      "port_id": "pwm.4",
+      "dut": {
+        "connector": "J10",
+        "contact": "12",
+        "pcb_net": "PWM4_OUT",
+        "mcu_pin": "PC6",
+        "timer": "TIM8_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "11",
+        "pcb_net": "PWM4_OUT",
+        "mcu_pin": "PD14",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH3",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM5",
+      "port_id": "pwm.5",
+      "dut": {
+        "connector": "J10",
+        "contact": "11",
+        "pcb_net": "PWM5_OUT",
+        "mcu_pin": "PD15",
+        "timer": "TIM4_CH4"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "10",
+        "pcb_net": "PWM5_OUT",
+        "mcu_pin": "PD15",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH4",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM6",
+      "port_id": "pwm.6",
+      "dut": {
+        "connector": "J10",
+        "contact": "10",
+        "pcb_net": "PWM6_OUT",
+        "mcu_pin": "PD14",
+        "timer": "TIM4_CH3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "9",
+        "pcb_net": "PWM6_OUT",
+        "mcu_pin": "PC6",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM8_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM7",
+      "port_id": "pwm.7",
+      "dut": {
+        "connector": "J10",
+        "contact": "9",
+        "pcb_net": "PWM7_OUT",
+        "mcu_pin": "PE5",
+        "timer": "TIM15_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "8",
+        "pcb_net": "PWM7_OUT",
+        "mcu_pin": "PC7",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM8_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM8",
+      "port_id": "pwm.8",
+      "dut": {
+        "connector": "J10",
+        "contact": "8",
+        "pcb_net": "PWM8_OUT",
+        "mcu_pin": "PE6",
+        "timer": "TIM15_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "7",
+        "pcb_net": "PWM8_OUT",
+        "mcu_pin": "PA3",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH4",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM9",
+      "port_id": "pwm.9",
+      "dut": {
+        "connector": "J10",
+        "contact": "7",
+        "pcb_net": "PWM9_OUT",
+        "mcu_pin": "PE14",
+        "timer": "TIM1_CH4"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "6",
+        "pcb_net": "PWM9_OUT",
+        "mcu_pin": "PA2",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH3",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM10",
+      "port_id": "pwm.10",
+      "dut": {
+        "connector": "J10",
+        "contact": "6",
+        "pcb_net": "PWM10_OUT",
+        "mcu_pin": "PE13",
+        "timer": "TIM1_CH3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "5",
+        "pcb_net": "PWM10_OUT",
+        "mcu_pin": "PA1",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM11",
+      "port_id": "pwm.11",
+      "dut": {
+        "connector": "J10",
+        "contact": "5",
+        "pcb_net": "PWM11_OUT",
+        "mcu_pin": "PE11",
+        "timer": "TIM1_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "4",
+        "pcb_net": "PWM11_OUT",
+        "mcu_pin": "PA0",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM12",
+      "port_id": "pwm.12",
+      "dut": {
+        "connector": "J10",
+        "contact": "4",
+        "pcb_net": "PWM12_OUT",
+        "mcu_pin": "PA0",
+        "timer": "TIM5_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "3",
+        "pcb_net": "PWM12_OUT",
+        "mcu_pin": "PE6",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM15_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM13",
+      "port_id": "pwm.13",
+      "dut": {
+        "connector": "J10",
+        "contact": "3",
+        "pcb_net": "PWM13_OUT",
+        "mcu_pin": "PA1",
+        "timer": "TIM5_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "2",
+        "pcb_net": "PWM13_OUT",
+        "mcu_pin": "PE5",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM15_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "pwm",
+      "port": "PWM14",
+      "port_id": "pwm.14",
+      "dut": {
+        "connector": "J10",
+        "contact": "2",
+        "pcb_net": "PWM14_OUT",
+        "mcu_pin": "PA2",
+        "timer": "TIM5_CH3"
+      },
+      "tester": null,
+      "mode": "operator_external_measurement",
+      "measurement": "operator_scope_only",
+      "dshot": null,
+      "note": "V1 PWM14 проверяется вручную по решению пользователя; в автоматический итог не включать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "rcin",
+      "port": "RCIN",
+      "port_id": "rcin",
+      "dut": {
+        "connector": "J10",
+        "contact": "1",
+        "pcb_net": "RCIN_OUT",
+        "mcu_pin": "PA3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "1",
+        "pcb_net": "RCIN_OUT",
+        "mcu_pin": "PB3",
+        "timer": "TIM2_CH2",
+        "mode": "waveform_output"
+      },
+      "mode": "tester_output_dut_input",
+      "measurement": "known_frames_channels_and_signal_loss"
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "can",
+      "port": "CAN1",
+      "port_id": "can.1",
+      "dut": {
+        "connector": "J16",
+        "contact": "2",
+        "pcb_net": "CAN1_H",
+        "signal": "CANH"
+      },
+      "tester": {
+        "connector": "J16",
+        "contact": "2",
+        "pcb_net": "CAN1_H",
+        "signal": "CANH"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "can",
+      "port": "CAN1",
+      "port_id": "can.1",
+      "dut": {
+        "connector": "J16",
+        "contact": "3",
+        "pcb_net": "CAN1_L",
+        "signal": "CANL"
+      },
+      "tester": {
+        "connector": "J16",
+        "contact": "3",
+        "pcb_net": "CAN1_L",
+        "signal": "CANL"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "can",
+      "port": "CAN2",
+      "port_id": "can.2",
+      "dut": {
+        "connector": "J17",
+        "contact": "2",
+        "pcb_net": "CAN2_H",
+        "signal": "CANH"
+      },
+      "tester": {
+        "connector": "J17",
+        "contact": "2",
+        "pcb_net": "CAN2_H",
+        "signal": "CANH"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "can",
+      "port": "CAN2",
+      "port_id": "can.2",
+      "dut": {
+        "connector": "J17",
+        "contact": "3",
+        "pcb_net": "CAN2_L",
+        "signal": "CANL"
+      },
+      "tester": {
+        "connector": "J17",
+        "contact": "3",
+        "pcb_net": "CAN2_L",
+        "signal": "CANL"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "i2c",
+      "port": "J4",
+      "port_id": "i2c.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS1",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "Все три внешних разъёма DUT объединены I2C2. Подключать только одну тестовую ветвь за раз."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "i2c",
+      "port": "J4",
+      "port_id": "i2c.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS1",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "Все три внешних разъёма DUT объединены I2C2. Подключать только одну тестовую ветвь за раз."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "i2c",
+      "port": "J5",
+      "port_id": "i2c.j5",
+      "dut": {
+        "connector": "J5",
+        "contact": "2",
+        "pcb_net": "I2C2_SCL_O",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J5",
+        "contact": "2",
+        "pcb_net": "I2C2_SCL_O",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "Все три внешних разъёма DUT объединены I2C2. Подключать только одну тестовую ветвь за раз."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "i2c",
+      "port": "J5",
+      "port_id": "i2c.j5",
+      "dut": {
+        "connector": "J5",
+        "contact": "3",
+        "pcb_net": "I2C2_SDA_O",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J5",
+        "contact": "3",
+        "pcb_net": "I2C2_SDA_O",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "Все три внешних разъёма DUT объединены I2C2. Подключать только одну тестовую ветвь за раз."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "i2c",
+      "port": "J11",
+      "port_id": "i2c.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "4",
+        "pcb_net": "I2C4_SCL_GPS2",
+        "signal": "SCL",
+        "controller": "I2C4",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "Все три внешних разъёма DUT объединены I2C2. Подключать только одну тестовую ветвь за раз."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "i2c",
+      "port": "J11",
+      "port_id": "i2c.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "5",
+        "pcb_net": "I2C4_SDA_GPS2",
+        "signal": "SDA",
+        "controller": "I2C4",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "Все три внешних разъёма DUT объединены I2C2. Подключать только одну тестовую ветвь за раз."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "adc",
+      "port": "voltage",
+      "port_id": "adc.voltage",
+      "dut": {
+        "connector": "J1",
+        "contact": "3",
+        "pcb_net": "BATT_V_S",
+        "mcu_pin": "PC0",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "adc",
+      "port": "current",
+      "port_id": "adc.current",
+      "dut": {
+        "connector": "J1",
+        "contact": "4",
+        "pcb_net": "BATT_C_S",
+        "mcu_pin": "PC1",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "adc",
+      "port": "pressure",
+      "port_id": "adc.pressure",
+      "dut": {
+        "connector": "J12",
+        "contact": "2",
+        "pcb_net": "PRESS_ADC",
+        "mcu_pin": "PC4",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "adc",
+      "port": "rssi",
+      "port_id": "adc.rssi",
+      "dut": {
+        "connector": "J12",
+        "contact": "3",
+        "pcb_net": "RSSI_ADC",
+        "mcu_pin": "PC5",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "safety_input",
+      "port": "SAFETY",
+      "port_id": "safety.input",
+      "dut": {
+        "connector": "J4",
+        "contact": "6",
+        "pcb_net": "SAFETY_SW",
+        "mcu_pin": "PE3",
+        "mode": "input"
+      },
+      "tester": null,
+      "mode": "external_safety_button",
+      "measurement": "gpio_release_press_release_50ms",
+      "note": "Кнопка safety подключается к DUT; агент фиксирует реальные переходы с фильтром 50 мс. К тестеру этот сигнал не подключать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "safety_led",
+      "port": "SAFETY_LED",
+      "port_id": "safety.led",
+      "dut": {
+        "connector": "J4",
+        "contact": "7",
+        "pcb_net": "SAFETY_LED_OUT",
+        "mcu_pin": "PE2",
+        "mode": "output"
+      },
+      "tester": null,
+      "mode": "external_safety_led_operator",
+      "measurement": "bounded_visual_pattern_30s",
+      "note": "LED штатного safety-модуля подключается к DUT; оператор подтверждает мигание. К тестеру этот выход не подключать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "buzzer",
+      "port": "BUZZER",
+      "port_id": "buzzer",
+      "dut": {
+        "connector": "J4",
+        "contact": "9",
+        "pcb_net": "BUZZER_OUT"
+      },
+      "tester": null,
+      "mode": "operator_buzzer_and_optional_scope",
+      "measurement": "operator_confirms_audio_scope_for_electrical_measurement",
+      "note": "Подключить штатный зуммер к проверяемой плате. На тестере этот выход не подключать; измерение формы сигнала — внешним осциллографом."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "osd_video",
+      "port": "video_in",
+      "port_id": "osd.video_in",
+      "dut": {
+        "connector": "J3",
+        "contact": "2",
+        "pcb_net": "CVBS_IN"
+      },
+      "tester": null,
+      "mode": "external_camera_and_monitor",
+      "measurement": "source_to_dut",
+      "note": "Камера → J3 проверяемой платы; J2 → экран. Оператор подтверждает живое видео и тестовый рисунок OSD. OSD тестера не нужен."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "osd_video",
+      "port": "video_out",
+      "port_id": "osd.video_out",
+      "dut": {
+        "connector": "J2",
+        "contact": "2",
+        "pcb_net": "CVBS_OUT"
+      },
+      "tester": null,
+      "mode": "external_camera_and_monitor",
+      "measurement": "dut_to_capture",
+      "note": "Камера → J3 проверяемой платы; J2 → экран. Оператор подтверждает живое видео и тестовый рисунок OSD. OSD тестера не нужен."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "usb",
+      "port": "USB",
+      "port_id": "usb",
+      "dut": {
+        "connector": "J6"
+      },
+      "tester": null,
+      "mode": "separate_usb_to_pc",
+      "measurement": "usb_uid_info_roundtrip",
+      "note": "Диагностический DUT V2 0.3.2 предоставляет один CDC для info. USB device-device не использовать; при измерении тока нагрева USB DUT отключить."
+    },
+    {
+      "dut_profile": "MyboxH743_mini",
+      "test": "swd",
+      "port": "SWD",
+      "port_id": "swd",
+      "dut": {
+        "connector": "J18",
+        "swclk": 2,
+        "swdio": 3,
+        "gnd": 4,
+        "vref": 1
+      },
+      "tester": null,
+      "mode": "external_debug_probe",
+      "measurement": "read_id_uid_and_reset",
+      "note": "Ориентироваться на фактические сети SWCLK/SWDIO, а не подписи символа."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "2",
+        "pcb_net": "TX2",
+        "signal": "TX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD5"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "3",
+        "pcb_net": "RX2",
+        "signal": "RX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD6"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "3",
+        "pcb_net": "RX2",
+        "signal": "RX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD6"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "2",
+        "pcb_net": "TX2",
+        "signal": "TX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD5"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "5",
+        "pcb_net": "RTS2",
+        "signal": "RTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD4"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "4",
+        "pcb_net": "CTS2",
+        "signal": "CTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD3"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "4",
+        "pcb_net": "CTS2",
+        "signal": "CTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD3"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "5",
+        "pcb_net": "RTS2",
+        "signal": "RTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD4"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "2",
+        "pcb_net": "TX7",
+        "signal": "TX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE8"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "3",
+        "pcb_net": "RX7",
+        "signal": "RX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE7"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "3",
+        "pcb_net": "RX7",
+        "signal": "RX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE7"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "2",
+        "pcb_net": "TX7",
+        "signal": "TX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE8"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "5",
+        "pcb_net": "RTS7",
+        "signal": "RTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE9"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "4",
+        "pcb_net": "CTS7",
+        "signal": "CTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE10"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "4",
+        "pcb_net": "CTS7",
+        "signal": "CTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE10"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "5",
+        "pcb_net": "RTS7",
+        "signal": "RTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "GPS1",
+      "port_id": "uart.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "2",
+        "pcb_net": "TX1",
+        "signal": "TX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA9"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "3",
+        "pcb_net": "RX1",
+        "signal": "RX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA10"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "GPS1",
+      "port_id": "uart.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "3",
+        "pcb_net": "RX1",
+        "signal": "RX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA10"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "2",
+        "pcb_net": "TX1",
+        "signal": "TX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "GPS2",
+      "port_id": "uart.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "2",
+        "pcb_net": "TX8",
+        "signal": "TX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE1"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "3",
+        "pcb_net": "RX8",
+        "signal": "RX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE0"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "GPS2",
+      "port_id": "uart.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "3",
+        "pcb_net": "RX8",
+        "signal": "RX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE0"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "2",
+        "pcb_net": "TX8",
+        "signal": "TX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE1"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "AUX",
+      "port_id": "uart.j14",
+      "dut": {
+        "connector": "J14",
+        "contact": "2",
+        "pcb_net": "TX3",
+        "signal": "TX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD8"
+      },
+      "tester": {
+        "connector": "J14",
+        "contact": "3",
+        "pcb_net": "RX3",
+        "signal": "RX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "uart",
+      "port": "AUX",
+      "port_id": "uart.j14",
+      "dut": {
+        "connector": "J14",
+        "contact": "3",
+        "pcb_net": "RX3",
+        "signal": "RX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD9"
+      },
+      "tester": {
+        "connector": "J14",
+        "contact": "2",
+        "pcb_net": "TX3",
+        "signal": "TX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD8"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM1",
+      "port_id": "pwm.1",
+      "dut": {
+        "connector": "J10",
+        "contact": "14",
+        "pcb_net": "PWM1_OUT",
+        "mcu_pin": "PB14",
+        "timer": "TIM1_CH2N"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "14",
+        "pcb_net": "PWM1_OUT",
+        "mcu_pin": "PB14",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM12_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": "На тестере использовать TIM12, а не комплементарный выход TIM1."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM2",
+      "port_id": "pwm.2",
+      "dut": {
+        "connector": "J10",
+        "contact": "13",
+        "pcb_net": "PWM2_OUT",
+        "mcu_pin": "PB15",
+        "timer": "TIM1_CH3N"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "13",
+        "pcb_net": "PWM2_OUT",
+        "mcu_pin": "PB15",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM12_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": "На тестере использовать TIM12, а не комплементарный выход TIM1."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM3",
+      "port_id": "pwm.3",
+      "dut": {
+        "connector": "J10",
+        "contact": "12",
+        "pcb_net": "PWM3_OUT",
+        "mcu_pin": "PD13",
+        "timer": "TIM4_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "12",
+        "pcb_net": "PWM3_OUT",
+        "mcu_pin": "PD13",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM4",
+      "port_id": "pwm.4",
+      "dut": {
+        "connector": "J10",
+        "contact": "11",
+        "pcb_net": "PWM4_OUT",
+        "mcu_pin": "PD14",
+        "timer": "TIM4_CH3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "11",
+        "pcb_net": "PWM4_OUT",
+        "mcu_pin": "PD14",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH3",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM5",
+      "port_id": "pwm.5",
+      "dut": {
+        "connector": "J10",
+        "contact": "10",
+        "pcb_net": "PWM5_OUT",
+        "mcu_pin": "PD15",
+        "timer": "TIM4_CH4"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "10",
+        "pcb_net": "PWM5_OUT",
+        "mcu_pin": "PD15",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH4",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM6",
+      "port_id": "pwm.6",
+      "dut": {
+        "connector": "J10",
+        "contact": "9",
+        "pcb_net": "PWM6_OUT",
+        "mcu_pin": "PC6",
+        "timer": "TIM8_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "9",
+        "pcb_net": "PWM6_OUT",
+        "mcu_pin": "PC6",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM8_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM7",
+      "port_id": "pwm.7",
+      "dut": {
+        "connector": "J10",
+        "contact": "8",
+        "pcb_net": "PWM7_OUT",
+        "mcu_pin": "PC7",
+        "timer": "TIM8_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "8",
+        "pcb_net": "PWM7_OUT",
+        "mcu_pin": "PC7",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM8_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM8",
+      "port_id": "pwm.8",
+      "dut": {
+        "connector": "J10",
+        "contact": "7",
+        "pcb_net": "PWM8_OUT",
+        "mcu_pin": "PA3",
+        "timer": "TIM5_CH4"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "7",
+        "pcb_net": "PWM8_OUT",
+        "mcu_pin": "PA3",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH4",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM9",
+      "port_id": "pwm.9",
+      "dut": {
+        "connector": "J10",
+        "contact": "6",
+        "pcb_net": "PWM9_OUT",
+        "mcu_pin": "PA2",
+        "timer": "TIM5_CH3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "6",
+        "pcb_net": "PWM9_OUT",
+        "mcu_pin": "PA2",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH3",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM10",
+      "port_id": "pwm.10",
+      "dut": {
+        "connector": "J10",
+        "contact": "5",
+        "pcb_net": "PWM10_OUT",
+        "mcu_pin": "PA1",
+        "timer": "TIM5_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "5",
+        "pcb_net": "PWM10_OUT",
+        "mcu_pin": "PA1",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM11",
+      "port_id": "pwm.11",
+      "dut": {
+        "connector": "J10",
+        "contact": "4",
+        "pcb_net": "PWM11_OUT",
+        "mcu_pin": "PA0",
+        "timer": "TIM5_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "4",
+        "pcb_net": "PWM11_OUT",
+        "mcu_pin": "PA0",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM12",
+      "port_id": "pwm.12",
+      "dut": {
+        "connector": "J10",
+        "contact": "3",
+        "pcb_net": "PWM12_OUT",
+        "mcu_pin": "PE6",
+        "timer": "TIM15_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "3",
+        "pcb_net": "PWM12_OUT",
+        "mcu_pin": "PE6",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM15_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "pwm",
+      "port": "PWM13",
+      "port_id": "pwm.13",
+      "dut": {
+        "connector": "J10",
+        "contact": "2",
+        "pcb_net": "PWM13_OUT",
+        "mcu_pin": "PE5",
+        "timer": "TIM15_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "2",
+        "pcb_net": "PWM13_OUT",
+        "mcu_pin": "PE5",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM15_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "rcin",
+      "port": "RCIN",
+      "port_id": "rcin",
+      "dut": {
+        "connector": "J10",
+        "contact": "1",
+        "pcb_net": "RCIN_OUT",
+        "mcu_pin": "PB3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "1",
+        "pcb_net": "RCIN_OUT",
+        "mcu_pin": "PB3",
+        "timer": "TIM2_CH2",
+        "mode": "waveform_output"
+      },
+      "mode": "tester_output_dut_input",
+      "measurement": "known_frames_channels_and_signal_loss"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "can",
+      "port": "CAN1",
+      "port_id": "can.1",
+      "dut": {
+        "connector": "J16",
+        "contact": "2",
+        "pcb_net": "CAN1_H",
+        "signal": "CANH"
+      },
+      "tester": {
+        "connector": "J16",
+        "contact": "2",
+        "pcb_net": "CAN1_H",
+        "signal": "CANH"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "can",
+      "port": "CAN1",
+      "port_id": "can.1",
+      "dut": {
+        "connector": "J16",
+        "contact": "3",
+        "pcb_net": "CAN1_L",
+        "signal": "CANL"
+      },
+      "tester": {
+        "connector": "J16",
+        "contact": "3",
+        "pcb_net": "CAN1_L",
+        "signal": "CANL"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "can",
+      "port": "CAN2",
+      "port_id": "can.2",
+      "dut": {
+        "connector": "J17",
+        "contact": "2",
+        "pcb_net": "CAN2_H",
+        "signal": "CANH"
+      },
+      "tester": {
+        "connector": "J17",
+        "contact": "2",
+        "pcb_net": "CAN2_H",
+        "signal": "CANH"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "can",
+      "port": "CAN2",
+      "port_id": "can.2",
+      "dut": {
+        "connector": "J17",
+        "contact": "3",
+        "pcb_net": "CAN2_L",
+        "signal": "CANL"
+      },
+      "tester": {
+        "connector": "J17",
+        "contact": "3",
+        "pcb_net": "CAN2_L",
+        "signal": "CANL"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "i2c",
+      "port": "J4",
+      "port_id": "i2c.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS1",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS1",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "i2c",
+      "port": "J4",
+      "port_id": "i2c.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS1",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS1",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "i2c",
+      "port": "J5",
+      "port_id": "i2c.j5",
+      "dut": {
+        "connector": "J5",
+        "contact": "2",
+        "pcb_net": "I2C2_SCL_O",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J5",
+        "contact": "2",
+        "pcb_net": "I2C2_SCL_O",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "i2c",
+      "port": "J5",
+      "port_id": "i2c.j5",
+      "dut": {
+        "connector": "J5",
+        "contact": "3",
+        "pcb_net": "I2C2_SDA_O",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J5",
+        "contact": "3",
+        "pcb_net": "I2C2_SDA_O",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "i2c",
+      "port": "J11",
+      "port_id": "i2c.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "4",
+        "pcb_net": "I2C4_SCL_GPS2",
+        "signal": "SCL",
+        "controller": "I2C4",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "4",
+        "pcb_net": "I2C4_SCL_GPS2",
+        "signal": "SCL",
+        "controller": "I2C4",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "i2c",
+      "port": "J11",
+      "port_id": "i2c.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "5",
+        "pcb_net": "I2C4_SDA_GPS2",
+        "signal": "SDA",
+        "controller": "I2C4",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "5",
+        "pcb_net": "I2C4_SDA_GPS2",
+        "signal": "SDA",
+        "controller": "I2C4",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "adc",
+      "port": "voltage",
+      "port_id": "adc.voltage",
+      "dut": {
+        "connector": "J1",
+        "contact": "3",
+        "pcb_net": "BATT_V_S",
+        "mcu_pin": "PC0",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "adc",
+      "port": "current",
+      "port_id": "adc.current",
+      "dut": {
+        "connector": "J1",
+        "contact": "4",
+        "pcb_net": "BATT_C_S",
+        "mcu_pin": "PC1",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "adc",
+      "port": "pressure",
+      "port_id": "adc.pressure",
+      "dut": {
+        "connector": "J12",
+        "contact": "2",
+        "pcb_net": "PRESS_ADC",
+        "mcu_pin": "PC4",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "adc",
+      "port": "rssi",
+      "port_id": "adc.rssi",
+      "dut": {
+        "connector": "J12",
+        "contact": "3",
+        "pcb_net": "RSSI_ADC",
+        "mcu_pin": "PC5",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "safety_input",
+      "port": "SAFETY",
+      "port_id": "safety.input",
+      "dut": {
+        "connector": "J4",
+        "contact": "6",
+        "pcb_net": "SAFETY_SW",
+        "mcu_pin": "PE3",
+        "mode": "input"
+      },
+      "tester": null,
+      "mode": "external_safety_button",
+      "measurement": "gpio_release_press_release_50ms",
+      "note": "Кнопка safety подключается к DUT; агент фиксирует реальные переходы с фильтром 50 мс. К тестеру этот сигнал не подключать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "safety_led",
+      "port": "SAFETY_LED",
+      "port_id": "safety.led",
+      "dut": {
+        "connector": "J4",
+        "contact": "7",
+        "pcb_net": "SAFETY_LED_OUT",
+        "mcu_pin": "PE2",
+        "mode": "output"
+      },
+      "tester": null,
+      "mode": "external_safety_led_operator",
+      "measurement": "bounded_visual_pattern_30s",
+      "note": "LED штатного safety-модуля подключается к DUT; оператор подтверждает мигание. К тестеру этот выход не подключать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "buzzer",
+      "port": "BUZZER",
+      "port_id": "buzzer",
+      "dut": {
+        "connector": "J4",
+        "contact": "9",
+        "pcb_net": "BUZZER_OUT"
+      },
+      "tester": null,
+      "mode": "operator_buzzer_and_optional_scope",
+      "measurement": "operator_confirms_audio_scope_for_electrical_measurement",
+      "note": "Подключить штатный зуммер к проверяемой плате. На тестере этот выход не подключать; измерение формы сигнала — внешним осциллографом."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "osd_video",
+      "port": "video_in",
+      "port_id": "osd.video_in",
+      "dut": {
+        "connector": "J3",
+        "contact": "2",
+        "pcb_net": "CVBS_IN"
+      },
+      "tester": null,
+      "mode": "external_camera_and_monitor",
+      "measurement": "source_to_dut",
+      "note": "Камера → J3 проверяемой платы; J2 → экран. Оператор подтверждает живое видео и тестовый рисунок OSD. OSD тестера не нужен."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "osd_video",
+      "port": "video_out",
+      "port_id": "osd.video_out",
+      "dut": {
+        "connector": "J2",
+        "contact": "2",
+        "pcb_net": "CVBS_OUT"
+      },
+      "tester": null,
+      "mode": "external_camera_and_monitor",
+      "measurement": "dut_to_capture",
+      "note": "Камера → J3 проверяемой платы; J2 → экран. Оператор подтверждает живое видео и тестовый рисунок OSD. OSD тестера не нужен."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "usb",
+      "port": "USB",
+      "port_id": "usb",
+      "dut": {
+        "connector": "J6"
+      },
+      "tester": null,
+      "mode": "separate_usb_to_pc",
+      "measurement": "usb_uid_info_roundtrip",
+      "note": "Диагностический DUT V2 0.3.2 предоставляет один CDC для info. USB device-device не использовать; при измерении тока нагрева USB DUT отключить."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2",
+      "test": "swd",
+      "port": "SWD",
+      "port_id": "swd",
+      "dut": {
+        "connector": "J18",
+        "swclk": 2,
+        "swdio": 3,
+        "gnd": 4,
+        "vref": 1
+      },
+      "tester": null,
+      "mode": "external_debug_probe",
+      "measurement": "read_id_uid_and_reset",
+      "note": "Ориентироваться на фактические сети SWCLK/SWDIO, а не подписи символа."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "2",
+        "pcb_net": "TX2",
+        "signal": "TX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD5"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "3",
+        "pcb_net": "RX2",
+        "signal": "RX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD6"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "3",
+        "pcb_net": "RX2",
+        "signal": "RX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD6"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "2",
+        "pcb_net": "TX2",
+        "signal": "TX",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD5"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "5",
+        "pcb_net": "RTS2",
+        "signal": "RTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD4"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "4",
+        "pcb_net": "CTS2",
+        "signal": "CTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD3"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM1",
+      "port_id": "uart.j13",
+      "dut": {
+        "connector": "J13",
+        "contact": "4",
+        "pcb_net": "CTS2",
+        "signal": "CTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD3"
+      },
+      "tester": {
+        "connector": "J13",
+        "contact": "5",
+        "pcb_net": "RTS2",
+        "signal": "RTS",
+        "controller": "USART2",
+        "serial": 1,
+        "mcu_pin": "PD4"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "2",
+        "pcb_net": "TX7",
+        "signal": "TX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE8"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "3",
+        "pcb_net": "RX7",
+        "signal": "RX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE7"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "3",
+        "pcb_net": "RX7",
+        "signal": "RX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE7"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "2",
+        "pcb_net": "TX7",
+        "signal": "TX",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE8"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "5",
+        "pcb_net": "RTS7",
+        "signal": "RTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE9"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "4",
+        "pcb_net": "CTS7",
+        "signal": "CTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE10"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "TELEM2",
+      "port_id": "uart.j7",
+      "dut": {
+        "connector": "J7",
+        "contact": "4",
+        "pcb_net": "CTS7",
+        "signal": "CTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE10"
+      },
+      "tester": {
+        "connector": "J7",
+        "contact": "5",
+        "pcb_net": "RTS7",
+        "signal": "RTS",
+        "controller": "UART7",
+        "serial": 2,
+        "mcu_pin": "PE9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "GPS1",
+      "port_id": "uart.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "2",
+        "pcb_net": "TX1",
+        "signal": "TX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA9"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "3",
+        "pcb_net": "RX1",
+        "signal": "RX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA10"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "GPS1",
+      "port_id": "uart.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "3",
+        "pcb_net": "RX1",
+        "signal": "RX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA10"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "2",
+        "pcb_net": "TX1",
+        "signal": "TX",
+        "controller": "USART1",
+        "serial": 3,
+        "mcu_pin": "PA9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "GPS2",
+      "port_id": "uart.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "2",
+        "pcb_net": "TX8",
+        "signal": "TX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE1"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "3",
+        "pcb_net": "RX8",
+        "signal": "RX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE0"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "GPS2",
+      "port_id": "uart.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "3",
+        "pcb_net": "RX8",
+        "signal": "RX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE0"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "2",
+        "pcb_net": "TX8",
+        "signal": "TX",
+        "controller": "UART8",
+        "serial": 4,
+        "mcu_pin": "PE1"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "AUX",
+      "port_id": "uart.j14",
+      "dut": {
+        "connector": "J14",
+        "contact": "2",
+        "pcb_net": "TX3",
+        "signal": "TX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD8"
+      },
+      "tester": {
+        "connector": "J14",
+        "contact": "3",
+        "pcb_net": "RX3",
+        "signal": "RX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD9"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "uart",
+      "port": "AUX",
+      "port_id": "uart.j14",
+      "dut": {
+        "connector": "J14",
+        "contact": "3",
+        "pcb_net": "RX3",
+        "signal": "RX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD9"
+      },
+      "tester": {
+        "connector": "J14",
+        "contact": "2",
+        "pcb_net": "TX3",
+        "signal": "TX",
+        "controller": "USART3",
+        "serial": 5,
+        "mcu_pin": "PD8"
+      },
+      "mode": "crossed_signals",
+      "measurement": "bidirectional_challenge_payload_and_flow_control"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM1",
+      "port_id": "pwm.1",
+      "dut": {
+        "connector": "J10",
+        "contact": "14",
+        "pcb_net": "PWM1_OUT",
+        "mcu_pin": "PB14",
+        "timer": "TIM1_CH2N"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "14",
+        "pcb_net": "PWM1_OUT",
+        "mcu_pin": "PB14",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM12_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": "На тестере использовать TIM12, а не комплементарный выход TIM1."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM2",
+      "port_id": "pwm.2",
+      "dut": {
+        "connector": "J10",
+        "contact": "13",
+        "pcb_net": "PWM2_OUT",
+        "mcu_pin": "PB15",
+        "timer": "TIM1_CH3N"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "13",
+        "pcb_net": "PWM2_OUT",
+        "mcu_pin": "PB15",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM12_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": "На тестере использовать TIM12, а не комплементарный выход TIM1."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM3",
+      "port_id": "pwm.3",
+      "dut": {
+        "connector": "J10",
+        "contact": "12",
+        "pcb_net": "PWM3_OUT",
+        "mcu_pin": "PD13",
+        "timer": "TIM4_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "12",
+        "pcb_net": "PWM3_OUT",
+        "mcu_pin": "PD13",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM4",
+      "port_id": "pwm.4",
+      "dut": {
+        "connector": "J10",
+        "contact": "11",
+        "pcb_net": "PWM4_OUT",
+        "mcu_pin": "PD14",
+        "timer": "TIM4_CH3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "11",
+        "pcb_net": "PWM4_OUT",
+        "mcu_pin": "PD14",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH3",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM5",
+      "port_id": "pwm.5",
+      "dut": {
+        "connector": "J10",
+        "contact": "10",
+        "pcb_net": "PWM5_OUT",
+        "mcu_pin": "PD15",
+        "timer": "TIM4_CH4"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "10",
+        "pcb_net": "PWM5_OUT",
+        "mcu_pin": "PD15",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM4_CH4",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM6",
+      "port_id": "pwm.6",
+      "dut": {
+        "connector": "J10",
+        "contact": "9",
+        "pcb_net": "PWM6_OUT",
+        "mcu_pin": "PC6",
+        "timer": "TIM8_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "9",
+        "pcb_net": "PWM6_OUT",
+        "mcu_pin": "PC6",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM8_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM7",
+      "port_id": "pwm.7",
+      "dut": {
+        "connector": "J10",
+        "contact": "8",
+        "pcb_net": "PWM7_OUT",
+        "mcu_pin": "PC7",
+        "timer": "TIM8_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "8",
+        "pcb_net": "PWM7_OUT",
+        "mcu_pin": "PC7",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM8_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM8",
+      "port_id": "pwm.8",
+      "dut": {
+        "connector": "J10",
+        "contact": "7",
+        "pcb_net": "PWM8_OUT",
+        "mcu_pin": "PA3",
+        "timer": "TIM5_CH4"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "7",
+        "pcb_net": "PWM8_OUT",
+        "mcu_pin": "PA3",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH4",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM9",
+      "port_id": "pwm.9",
+      "dut": {
+        "connector": "J10",
+        "contact": "6",
+        "pcb_net": "PWM9_OUT",
+        "mcu_pin": "PA2",
+        "timer": "TIM5_CH3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "6",
+        "pcb_net": "PWM9_OUT",
+        "mcu_pin": "PA2",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH3",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM10",
+      "port_id": "pwm.10",
+      "dut": {
+        "connector": "J10",
+        "contact": "5",
+        "pcb_net": "PWM10_OUT",
+        "mcu_pin": "PA1",
+        "timer": "TIM5_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "5",
+        "pcb_net": "PWM10_OUT",
+        "mcu_pin": "PA1",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM11",
+      "port_id": "pwm.11",
+      "dut": {
+        "connector": "J10",
+        "contact": "4",
+        "pcb_net": "PWM11_OUT",
+        "mcu_pin": "PA0",
+        "timer": "TIM5_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "4",
+        "pcb_net": "PWM11_OUT",
+        "mcu_pin": "PA0",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM5_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM12",
+      "port_id": "pwm.12",
+      "dut": {
+        "connector": "J10",
+        "contact": "3",
+        "pcb_net": "PWM12_OUT",
+        "mcu_pin": "PE6",
+        "timer": "TIM15_CH2"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "3",
+        "pcb_net": "PWM12_OUT",
+        "mcu_pin": "PE6",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM15_CH2",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "pwm",
+      "port": "PWM13",
+      "port_id": "pwm.13",
+      "dut": {
+        "connector": "J10",
+        "contact": "2",
+        "pcb_net": "PWM13_OUT",
+        "mcu_pin": "PE5",
+        "timer": "TIM15_CH1"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "2",
+        "pcb_net": "PWM13_OUT",
+        "mcu_pin": "PE5",
+        "mode": "gpio_irq_input",
+        "planned_timer": "TIM15_CH1",
+        "measurement_driver": "gpio_irq_sequential"
+      },
+      "mode": "dut_output_tester_input",
+      "measurement": "period_pulse_width_and_channel_identity",
+      "dshot": {
+        "status": "not_implemented",
+        "automatic_pass_enabled": false
+      },
+      "note": ""
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "rcin",
+      "port": "RCIN",
+      "port_id": "rcin",
+      "dut": {
+        "connector": "J10",
+        "contact": "1",
+        "pcb_net": "RCIN_OUT",
+        "mcu_pin": "PB3"
+      },
+      "tester": {
+        "connector": "J10",
+        "contact": "1",
+        "pcb_net": "RCIN_OUT",
+        "mcu_pin": "PB3",
+        "timer": "TIM2_CH2",
+        "mode": "waveform_output"
+      },
+      "mode": "tester_output_dut_input",
+      "measurement": "known_frames_channels_and_signal_loss"
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "can",
+      "port": "CAN1",
+      "port_id": "can.1",
+      "dut": {
+        "connector": "J16",
+        "contact": "2",
+        "pcb_net": "CAN1_H",
+        "signal": "CANH"
+      },
+      "tester": {
+        "connector": "J16",
+        "contact": "2",
+        "pcb_net": "CAN1_H",
+        "signal": "CANH"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "can",
+      "port": "CAN1",
+      "port_id": "can.1",
+      "dut": {
+        "connector": "J16",
+        "contact": "3",
+        "pcb_net": "CAN1_L",
+        "signal": "CANL"
+      },
+      "tester": {
+        "connector": "J16",
+        "contact": "3",
+        "pcb_net": "CAN1_L",
+        "signal": "CANL"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "can",
+      "port": "CAN2",
+      "port_id": "can.2",
+      "dut": {
+        "connector": "J17",
+        "contact": "2",
+        "pcb_net": "CAN2_H",
+        "signal": "CANH"
+      },
+      "tester": {
+        "connector": "J17",
+        "contact": "2",
+        "pcb_net": "CAN2_H",
+        "signal": "CANH"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "can",
+      "port": "CAN2",
+      "port_id": "can.2",
+      "dut": {
+        "connector": "J17",
+        "contact": "3",
+        "pcb_net": "CAN2_L",
+        "signal": "CANL"
+      },
+      "tester": {
+        "connector": "J17",
+        "contact": "3",
+        "pcb_net": "CAN2_L",
+        "signal": "CANL"
+      },
+      "mode": "same_signal",
+      "measurement": "bidirectional_challenge_errors_and_silent",
+      "termination": "Two endpoints, 120 ohm at each physical end; account for existing resistors."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "i2c",
+      "port": "J4",
+      "port_id": "i2c.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS1",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "4",
+        "pcb_net": "I2C2_SCL_GPS1",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "i2c",
+      "port": "J4",
+      "port_id": "i2c.j4",
+      "dut": {
+        "connector": "J4",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS1",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J4",
+        "contact": "5",
+        "pcb_net": "I2C2_SDA_GPS1",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "i2c",
+      "port": "J5",
+      "port_id": "i2c.j5",
+      "dut": {
+        "connector": "J5",
+        "contact": "2",
+        "pcb_net": "I2C2_SCL_O",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J5",
+        "contact": "2",
+        "pcb_net": "I2C2_SCL_O",
+        "signal": "SCL",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "i2c",
+      "port": "J5",
+      "port_id": "i2c.j5",
+      "dut": {
+        "connector": "J5",
+        "contact": "3",
+        "pcb_net": "I2C2_SDA_O",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J5",
+        "contact": "3",
+        "pcb_net": "I2C2_SDA_O",
+        "signal": "SDA",
+        "controller": "I2C2",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "i2c",
+      "port": "J11",
+      "port_id": "i2c.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "4",
+        "pcb_net": "I2C4_SCL_GPS2",
+        "signal": "SCL",
+        "controller": "I2C4",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "4",
+        "pcb_net": "I2C4_SCL_GPS2",
+        "signal": "SCL",
+        "controller": "I2C4",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "i2c",
+      "port": "J11",
+      "port_id": "i2c.j11",
+      "dut": {
+        "connector": "J11",
+        "contact": "5",
+        "pcb_net": "I2C4_SDA_GPS2",
+        "signal": "SDA",
+        "controller": "I2C4",
+        "mode": "master"
+      },
+      "tester": {
+        "connector": "J11",
+        "contact": "5",
+        "pcb_net": "I2C4_SDA_GPS2",
+        "signal": "SDA",
+        "controller": "I2C4",
+        "mode": "slave"
+      },
+      "mode": "manual_one_branch_at_a_time",
+      "measurement": "slave_id_register_write_read_and_recovery",
+      "branch_selection": "operator_connects_only_the_SCL_SDA_pair_under_test",
+      "note": "J4 и J5 объединены I2C2. Для отдельной проверки разъёмов подключать их по очереди."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "adc",
+      "port": "voltage",
+      "port_id": "adc.voltage",
+      "dut": {
+        "connector": "J1",
+        "contact": "3",
+        "pcb_net": "BATT_V_S",
+        "mcu_pin": "PC0",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "adc",
+      "port": "current",
+      "port_id": "adc.current",
+      "dut": {
+        "connector": "J1",
+        "contact": "4",
+        "pcb_net": "BATT_C_S",
+        "mcu_pin": "PC1",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "adc",
+      "port": "pressure",
+      "port_id": "adc.pressure",
+      "dut": {
+        "connector": "J12",
+        "contact": "2",
+        "pcb_net": "PRESS_ADC",
+        "mcu_pin": "PC4",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "adc",
+      "port": "rssi",
+      "port_id": "adc.rssi",
+      "dut": {
+        "connector": "J12",
+        "contact": "3",
+        "pcb_net": "RSSI_ADC",
+        "mcu_pin": "PC5",
+        "mode": "analog_input"
+      },
+      "tester": null,
+      "source": "operator_external_voltage_source",
+      "mode": "external_source_to_dut_input",
+      "measurement": "live_adc_pin_voltage_only",
+      "reference_required": false,
+      "automatic_pass": false,
+      "limits": "Respect input schematic and VREF; display ADC pin volts and label any connector scaling separately."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "safety_input",
+      "port": "SAFETY",
+      "port_id": "safety.input",
+      "dut": {
+        "connector": "J4",
+        "contact": "6",
+        "pcb_net": "SAFETY_SW",
+        "mcu_pin": "PE3",
+        "mode": "input"
+      },
+      "tester": null,
+      "mode": "external_safety_button",
+      "measurement": "gpio_release_press_release_50ms",
+      "note": "Кнопка safety подключается к DUT; агент фиксирует реальные переходы с фильтром 50 мс. К тестеру этот сигнал не подключать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "safety_led",
+      "port": "SAFETY_LED",
+      "port_id": "safety.led",
+      "dut": {
+        "connector": "J4",
+        "contact": "7",
+        "pcb_net": "SAFETY_LED_OUT",
+        "mcu_pin": "PE2",
+        "mode": "output"
+      },
+      "tester": null,
+      "mode": "external_safety_led_operator",
+      "measurement": "bounded_visual_pattern_30s",
+      "note": "LED штатного safety-модуля подключается к DUT; оператор подтверждает мигание. К тестеру этот выход не подключать."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "buzzer",
+      "port": "BUZZER",
+      "port_id": "buzzer",
+      "dut": {
+        "connector": "J4",
+        "contact": "9",
+        "pcb_net": "BUZZER_OUT"
+      },
+      "tester": null,
+      "mode": "operator_buzzer_and_optional_scope",
+      "measurement": "operator_confirms_audio_scope_for_electrical_measurement",
+      "note": "Подключить штатный зуммер к проверяемой плате. На тестере этот выход не подключать; измерение формы сигнала — внешним осциллографом."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "osd_video",
+      "port": "video_in",
+      "port_id": "osd.video_in",
+      "dut": {
+        "connector": "J3",
+        "contact": "2",
+        "pcb_net": "CVBS_IN"
+      },
+      "tester": null,
+      "mode": "external_camera_and_monitor",
+      "measurement": "source_to_dut",
+      "note": "Камера → J3 проверяемой платы; J2 → экран. Оператор подтверждает живое видео и тестовый рисунок OSD. OSD тестера не нужен."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "osd_video",
+      "port": "video_out",
+      "port_id": "osd.video_out",
+      "dut": {
+        "connector": "J2",
+        "contact": "2",
+        "pcb_net": "CVBS_OUT"
+      },
+      "tester": null,
+      "mode": "external_camera_and_monitor",
+      "measurement": "dut_to_capture",
+      "note": "Камера → J3 проверяемой платы; J2 → экран. Оператор подтверждает живое видео и тестовый рисунок OSD. OSD тестера не нужен."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "usb",
+      "port": "USB",
+      "port_id": "usb",
+      "dut": {
+        "connector": "J6"
+      },
+      "tester": null,
+      "mode": "separate_usb_to_pc",
+      "measurement": "usb_uid_info_roundtrip",
+      "note": "Диагностический DUT V2 0.3.2 предоставляет один CDC для info. USB device-device не использовать; при измерении тока нагрева USB DUT отключить."
+    },
+    {
+      "dut_profile": "MyboxH743_mini_v2_vib",
+      "test": "swd",
+      "port": "SWD",
+      "port_id": "swd",
+      "dut": {
+        "connector": "J18",
+        "swclk": 2,
+        "swdio": 3,
+        "gnd": 4,
+        "vref": 1
+      },
+      "tester": null,
+      "mode": "external_debug_probe",
+      "measurement": "read_id_uid_and_reset",
+      "note": "Ориентироваться на фактические сети SWCLK/SWDIO, а не подписи символа."
+    }
+  ],
+  "fixture": {
+    "i2c_branches": 3,
+    "i2c_automatic_switch_required": false,
+    "adc_inputs": 4,
+    "adc_dac_required": false,
+    "can_buses": 2,
+    "automatic_pwm_channels": 13,
+    "power": {
+      "v1_j1_5": "+5",
+      "v2_j1_5": "+12",
+      "j1_6": "+5",
+      "j1_3": "BATT_V_S",
+      "j1_4": "BATT_C_S",
+      "policy": "Use revision-keyed power interposer; do not join supply outputs. Do not energize J1/3 or J1/4 as power pins."
+    },
+    "requires": [
+      "labeled_signal_harnesses",
+      "revision_labeled_power_cables",
+      "bench_supply_with_current_display",
+      "external_adc_voltage_source",
+      "camera_and_monitor",
+      "test_sd_card",
+      "buzzer_and_safety_accessory",
+      "operator_light_audio_confirmation"
+    ],
+    "excluded_from_base": [
+      "custom_measurement_board",
+      "automatic_I2C_switch",
+      "DAC voltage source",
+      "automatic V1 PWM14 capture",
+      "onboard tester flight sensors",
+      "onboard tester OSD",
+      "automatic_video_recognition"
+    ]
+  }
+}

@@ -5,3 +5,4 @@ __pycache__/
 dist/
 MyboxReports/
 *.spec
+.windows-build-bench.log

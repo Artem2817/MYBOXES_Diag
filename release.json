@@ -1,7 +1,18 @@
 {
-  "schema": 1,
-  "application_version": "0.2.2",
-  "firmware_version": "0.2.1",
-  "platform_commit": "046cafbceec1a30a202b2eefe64554e5ea54cf01",
-  "repository": "Artem2817/MYBOXES_Diag"
+  "schema": 3,
+  "bundle_version": "0.3.4",
+  "application_version": "0.3.3",
+  "firmware_version": "0.3.4",
+  "tester_firmware_version": "0.3.3",
+  "protocol": 3,
+  "platform_commit": "d730fc57ba2bdba6a80551867e638af3bf05425e",
+  "repository": "Artem2817/MYBOXES_Diag",
+  "role": "v2_tester_and_board_specific_dut",
+  "dut_profiles": [
+    "v1",
+    "v2",
+    "v2_vib"
+  ],
+  "hardware_tested": false,
+  "legacy_release": "v0.2.2"
 }

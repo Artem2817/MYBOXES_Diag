@@ -1,2 +1,2 @@
--r pc/requirements.txt
+-r pc/requirements-bench.txt
 pytest==8.3.5

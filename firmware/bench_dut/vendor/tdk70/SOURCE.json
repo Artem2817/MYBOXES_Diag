@@ -1,0 +1,70 @@
+{
+  "repository": "tdk-invn-oss/motion.mcu.icm42670p.driver",
+  "commit": "6b06e99cad782431aea6d443b9891143f3c13475",
+  "files": [
+    {
+      "path": "imu/inv_imu.h",
+      "sha256": "44eaf2c54e8009eceff858438aa6e6d702b12986860307f3632937302a3c75ba"
+    },
+    {
+      "path": "imu/inv_imu_apex.c",
+      "sha256": "821767dcf95e802873f46868e4130e916387d89f688a9a23fbaa4b72011ceaac"
+    },
+    {
+      "path": "imu/inv_imu_apex.h",
+      "sha256": "04f83a643af87af703fcf6e9153b65ac8e82618f6eb79a743a483cc01931c5c0"
+    },
+    {
+      "path": "imu/inv_imu_defs.h",
+      "sha256": "1914f5248daa2c6b6df857424905cec4d4fb774d1815b5708311abd667aa0986"
+    },
+    {
+      "path": "imu/inv_imu_driver.c",
+      "sha256": "5388c54581cfc165e5d76dcf13bd7c2a890b4e05fbd4544e693fb9b5b21ca806"
+    },
+    {
+      "path": "imu/inv_imu_driver.h",
+      "sha256": "2187c21c41a26e603afbf976d44449049e029ae77003344eb223657bf7ac497f"
+    },
+    {
+      "path": "imu/inv_imu_extfunc.h",
+      "sha256": "02102084029058960e7f1b0fc3f472cf1ae0d23ea3334116013a5b3223177522"
+    },
+    {
+      "path": "imu/inv_imu_regmap_rev_a.h",
+      "sha256": "166adb202ff1abc57209f51e2506a54203809da982abdf3399999d6534a90509"
+    },
+    {
+      "path": "imu/inv_imu_selftest.c",
+      "sha256": "24be823a4753cce0b1c924fef31bee8805aac4b1953a6d8a64b657d64435c137"
+    },
+    {
+      "path": "imu/inv_imu_selftest.h",
+      "sha256": "8a165149d50c22093a0978992cc2cca3a1293653bba481d27740c5b23b257188"
+    },
+    {
+      "path": "imu/inv_imu_transport.c",
+      "sha256": "75e242f9e7a6d160051753f58934091dd8f7bd46dbbeb46f7a1bc1c483c1ea2b"
+    },
+    {
+      "path": "imu/inv_imu_transport.h",
+      "sha256": "8ecd9107bf01d69af2a345e4d53c5a912e687761c25926c2221dd622a368c779"
+    },
+    {
+      "path": "imu/inv_imu_version.h",
+      "sha256": "fab85fca6bdb4c73bdafa85f75254fc9cd1dfcf7cca0074c71732fbc9b4feae1"
+    },
+    {
+      "path": "imu/README.md",
+      "sha256": "27da2d851f75398831d2e1eb280495737301fe3cb40ace53c39beef0c1515787"
+    },
+    {
+      "path": "Invn/InvError.h",
+      "sha256": "126d5d4d7fc769276d481ae525cfbe03bb8dd23ff39e0427c5e9dc36180cae1f"
+    },
+    {
+      "path": "LICENSE.txt",
+      "sha256": "7d5b82484cc0486d9caf2c174988491c50fde1bff931aa6d123404f470a4a571"
+    }
+  ]
+}

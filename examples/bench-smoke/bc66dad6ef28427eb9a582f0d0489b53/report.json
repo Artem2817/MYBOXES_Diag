@@ -1,0 +1,519 @@
+{
+  "schema": 1,
+  "version": "0.3.0",
+  "scope": "software_fixture_no_hardware",
+  "session_id": "bc66dad6ef28427eb9a582f0d0489b53",
+  "created": "2026-12-09T19:18:31.246168+00:00",
+  "profile": "v2",
+  "tester": null,
+  "dut": null,
+  "results": {
+    "tester.usb": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "dut.identity": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j13.tx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j13.rx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j13.flow": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j7.tx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j7.rx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j7.flow": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j4.tx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j4.rx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j11.tx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j11.rx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j14.tx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "uart.j14.rx": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "can.1": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "can.2": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.1": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.2": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.3": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.4": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.5": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.6": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.7": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.8": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.9": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.10": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.11": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.12": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "pwm.13": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "rcin.ppm": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "rcin.sbus": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "rcin.loss": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "i2c.j5": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "i2c.j4": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "i2c.j11": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "imu.0.identity": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "imu.0.stream": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "imu.0.selftest": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "baro.0.identity": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "baro.0.stream": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "sd.rw": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "flash.read": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "ram.scratch": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "osd.register": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "osd.video": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "heater.warmup": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "heater.current": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "heater.off": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "led.visual": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "buzzer.audio": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "safety.button": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "safety.led": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "stress.combined": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "dshot.capture": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "usb.dut": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    },
+    "swd.external": {
+      "state": "not_tested",
+      "code": 0,
+      "detail": "",
+      "expected": null,
+      "actual": null,
+      "origin": "",
+      "duration_ms": 0
+    }
+  },
+  "telemetry": {},
+  "events": [],
+  "adc_scope": "live_voltage_only_no_automatic_verdict"
+}

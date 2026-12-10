@@ -27,7 +27,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-dev.txt
-            pc/requirements.txt
+            pc/requirements-bench.txt
       - name: Install test dependencies
         run: |
           sudo apt-get update
@@ -35,10 +35,10 @@ jobs:
           python -m pip install -r requirements-dev.txt
       - name: Test protocol, reports, hardware profiles and UI
         run: python -m pytest tests -q
-      - name: Run diagnostic demo
-        run: python pc/run.py --smoke-demo --output dist/demo
+      - name: Run bench UI without hardware claims
+        run: python pc/run.py --smoke-test --output dist/bench-smoke
       - uses: actions/upload-artifact@v4
         with:
-          name: myboxdiag-demo
-          path: dist/demo/
+          name: myboxdiag-bench-smoke
+          path: dist/bench-smoke/
           retention-days: 14

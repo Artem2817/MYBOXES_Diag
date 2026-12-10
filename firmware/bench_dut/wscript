@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+def build(bld):
+    uses=['ap']
+    if bld.env.BOARD == 'MBX_V2Vib_Dut':
+        prefix=bld.path.find_resource('tdk70_prefix.h').abspath()
+        bld.objects(name='tdk70-sdk', use='ap', includes=['.', 'vendor/tdk70'],
+                    source=['imu70.cpp']+bld.path.ant_glob('vendor/tdk70/imu/*.c'),
+                    cflags=['-include',prefix,'-Wno-error=unused-parameter','-Wno-error=sign-compare'],
+                    cxxflags=['-Wno-error=unused-parameter'])
+        uses.append('tdk70-sdk')
+    sources=[p for p in bld.path.ant_glob('*.cpp') if p.name!='imu70.cpp']
+    bld.ap_example(use=uses, includes=['.', 'vendor/tdk'],
+                   source=sources + bld.path.ant_glob('vendor/tdk/imu/*.c'),
+                   cflags=['-Wno-error=unused-parameter', '-Wno-error=sign-compare'])

@@ -1,0 +1,7 @@
+{
+  "repository": "kriswiner/ICM42688",
+  "commit": "bca165677eb04db6cb66a9fae5c6a667217add43",
+  "reference_path": "ICM42688_MMC5983MA_LPS22HB_Basic_Ladybug/ICM42688.cpp",
+  "reference_sha256": "cfb3b82e59a412cdbb06e6881f939f96e9c110cf7a08c7cd07dec2c17b83c7ef",
+  "use": "self-test excitation registers and factory-trim formula; adapted into independent driver"
+}

@@ -1,5 +1,10 @@
 * text=auto
 *.py text eol=lf
 *.sh text eol=lf
+*.dat text eol=lf
 *.cmd text eol=crlf
 *.png binary
+firmware/bench_dut/vendor/tdk/** -text
+
+firmware/bench_dut/vendor/tdk70/** -text
+firmware/bench_dut/vendor/icm88-reference/** -text

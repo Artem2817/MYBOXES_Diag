@@ -1,0 +1,158 @@
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'pc'))
+from mybox_bench.catalog import tests_for as get_tests
+from mybox_bench.protocol import Frame
+from mybox_bench.session import Cycle, Session
+
+
+def identified():
+    s = Session(clock=lambda: 10)
+    s.tester = {'role': 'tester', 'uid': 'TESTER'}
+    s.set_dut({'role': 'dut', 'uid': 'DUT1', 'profile': 'v2'})
+    return s
+
+
+def test_no_pass_without_dut_or_operator_forgery():
+    s = Session()
+    with pytest.raises(ValueError):
+        s.set_result('imu.0.stream', 'passed')
+    s = identified()
+    with pytest.raises(ValueError):
+        s.set_result('uart.j13.tx', 'manual_passed', origin='operator')
+
+
+def test_changed_uid_clears_live_results_and_telemetry():
+    s = identified()
+    s.set_result('uart.j13.rx', 'passed')
+    s.sensor({'sensor': 'adc.voltage', 'adc_voltage_v': 1.2})
+    old = s.session_id
+    s.set_dut({'role': 'dut', 'uid': 'DUT2', 'profile': 'v2'})
+    assert s.session_id != old
+    assert not s.telemetry
+    assert s.results['uart.j13.rx'].state == 'not_tested'
+
+
+def test_ack_and_stale_event_never_advance_test():
+    s = identified()
+    sent = []
+    def send(op, **kw):
+        sent.append((op, kw))
+        return len(sent)
+    cycle = Cycle(s, send)
+    cycle.start(['uart.j13.tx', 'uart.j13.rx'])
+    cycle.handle(Frame(2, 0, 0, {'id': 1, 'ok': True}))
+    assert cycle.current == 'uart.j13.tx'
+    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': cycle.current, 'request_id': 99, 'state': 'passed'}))
+    assert cycle.current == 'uart.j13.tx'
+    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': cycle.current, 'request_id': 1, 'state': 'passed'}))
+    assert cycle.current == 'uart.j13.rx'
+
+
+def test_manual_requires_device_action_and_never_becomes_automatic_pass():
+    s = identified()
+    cycle = Cycle(s, lambda *a, **k: 17)
+    cycle.start(['osd.video'])
+    cycle.manual('pass')
+    assert s.results['osd.video'].state == 'needs_action'
+    cycle.continue_step()
+    assert s.results['osd.video'].state == 'running'
+    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': 'osd.video', 'request_id': 17, 'state': 'needs_action'}))
+    cycle.manual('pass')
+    assert s.results['osd.video'].state == 'manual_passed'
+
+
+def test_adc_has_no_automatic_verdict_and_v1_extra_pwm_is_manual():
+    for profile in ['v1', 'v2', 'v2_vib']:
+        assert not any(t.id.startswith('adc.') for t in get_tests(profile))
+    extra = [t for t in get_tests('v1') if t.id == 'pwm.14.manual']
+    assert len(extra) == 1 and extra[0].method == 'manual'
+    assert not any(t.id == 'pwm.14.manual' for t in get_tests('v2'))
+
+
+def test_missing_dut_blocks_remaining_cases_without_sensor_fault_claims():
+    s = Session()
+    s.tester = {'role': 'tester'}
+    cycle = Cycle(s, lambda *a, **k: 1)
+    cycle.start(['imu.0.identity', 'baro.0.identity', 'sd.rw'])
+    assert not cycle.busy
+    assert all(s.results[k].state == 'blocked' for k in ['imu.0.identity', 'baro.0.identity', 'sd.rw'])
+
+
+def test_report_escapes_hardware_text_and_preserves_scope(tmp_path):
+    s = identified()
+    s.scope = 'software_fixture_no_hardware'
+    s.set_result('tester.usb', 'failed', 1006, '<script>danger</script>')
+    report = s.save(tmp_path)
+    html = (report/'report.html').read_text(encoding='utf-8')
+    assert '<script>' not in html and '&lt;script&gt;' in html
+    assert 'software_fixture_no_hardware' in html
+
+
+def test_sensor_freshness_uses_reception_time_and_profile_is_checked():
+    now = [1.0]
+    s = identified()
+    s.clock = lambda: now[0]
+    s.sensor({'sensor': 'imu0', 'sample_count': 10, 'fresh': True})
+    assert s.readings('imu0')[1]
+    now[0] = 4.0
+    assert not s.readings('imu0')[1]
+    with pytest.raises(ValueError):
+        s.set_dut({'role': 'dut', 'uid': 'OTHER', 'profile': 'v1'})
+
+
+@pytest.mark.parametrize('state,code,origin', [('passed', 2002, 'tester'), ('passed', True, 'tester'),
+                                           (None, 0, 'tester'), ('passed', 0, {})])
+def test_malformed_or_contradictory_results_rejected(state, code, origin):
+    s = identified()
+    with pytest.raises(ValueError):
+        s.set_result('uart.j13.rx', state, code, origin=origin)
+    assert s.results['uart.j13.rx'].state == 'not_tested'
+
+
+def test_new_run_requires_fresh_identity():
+    s = identified()
+    s.configure('v2')
+    assert s.dut is None
+    with pytest.raises(ValueError):
+        s.set_result('uart.j13.rx', 'passed')
+
+
+def test_alternating_stale_counters_cannot_renew_freshness():
+    now = [1.0]
+    s = identified()
+    s.clock = lambda: now[0]
+    s.sensor({'sensor': 'imu0', 'sample_count': 100, 'fresh': True})
+    for counter in (99, 100, 99, 100):
+        now[0] += 1
+        s.sensor({'sensor': 'imu0', 'sample_count': counter, 'fresh': True})
+    assert not s.readings('imu0')[1]
+    s.sensor({'sensor': 'imu0', 'sample_count': 101, 'fresh': True})
+    assert s.readings('imu0')[1]
+
+
+def test_failed_send_ends_cycle_without_running_following_checks():
+    s = identified()
+    cycle = Cycle(s, lambda *a, **k: -1)
+    cycle.start(['uart.j13.tx', 'uart.j13.rx'])
+    assert not cycle.busy and s.results['uart.j13.tx'].state == 'blocked'
+    assert s.results['uart.j13.rx'].state == 'not_tested'
+
+
+def test_missing_counter_cannot_bypass_frozen_sensor_detection():
+    now=[1.0]
+    s=identified(); s.clock=lambda:now[0]
+    s.sensor({'sensor':'imu0','sample_count':5,'fresh':True})
+    now[0]=4.0
+    s.sensor({'sensor':'imu0','fresh':True})
+    assert not s.readings('imu0')[1]
+
+
+@pytest.mark.parametrize('fresh',[0,1,'true','false',None])
+def test_freshness_flag_requires_a_boolean(fresh):
+    s=identified()
+    s.sensor({'sensor':'imu0','sample_count':1,'fresh':fresh})
+    assert not s.readings('imu0')[1]
