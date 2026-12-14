@@ -7,6 +7,7 @@ import pytest
 from test_dut_state import dut_binary
 from test_tester_state import tester_binary
 from mybox_bench.protocol import Parser, encode
+from mybox_bench.session import Session, Cycle
 
 
 class Bench:
@@ -98,6 +99,37 @@ def test_manual_timeout_reaches_pc_through_actual_tester(tester_binary,dut_binar
         for _ in range(1501): bench.tick()
         replies=[f.body for f in bench.frames if f.body.get('event')=='result' and f.body.get('request_id')==request]
         assert replies[-1]['state']=='blocked' and replies[-1]['code']==9002
+    finally:
+        bench.close()
+
+
+def test_pc_cycle_accepts_manual_only_after_actual_tester_ack(tester_binary,dut_binary):
+    bench=Bench(tester_binary,dut_binary)
+    session=Session(clock=lambda:bench.now/1000)
+    cycle=Cycle(session,bench.pc)
+    cursor=0
+    def drain():
+        nonlocal cursor
+        while cursor<len(bench.frames):
+            frame=bench.frames[cursor]; cursor+=1
+            if frame.body.get('role')=='tester': session.tester=frame.body
+            if frame.body.get('event')=='dut_info': session.set_dut(frame.body['info'])
+            cycle.handle(frame)
+    try:
+        bench.pc('info'); drain()
+        ids=['tester.usb','dut.identity','uart.j13.tx','uart.j13.rx','uart.j14.tx','uart.j14.rx','osd.video']
+        cycle.start(ids); drain()
+        for _ in range(200):
+            if cycle.waiting_manual: break
+            bench.tick(); drain(); cycle.tick()
+        assert cycle.current=='osd.video' and cycle.waiting_manual
+        assert all(session.results[key].state=='passed' for key in ids[:-1])
+        cycle.continue_step(); drain()
+        assert cycle.awaiting_confirmation
+        cycle.manual('pass')
+        assert session.results['osd.video'].state=='needs_action'
+        drain()
+        assert not cycle.busy and session.results['osd.video'].state=='manual_passed'
     finally:
         bench.close()
 

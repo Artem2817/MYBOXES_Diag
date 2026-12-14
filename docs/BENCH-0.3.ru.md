@@ -64,7 +64,7 @@ Windows Python 3.12 x64:
 ```text
 python -m pip install -r requirements-dev.txt
 python -m pytest tests -q
-python pc/run.py --smoke-test --output examples/bench-smoke
+python tools/check_bench_ui.py --output dist/interface-check
 python -m pip install -r pc/requirements-build-bench.txt
 python tools/build_windows_bench.py
 ```

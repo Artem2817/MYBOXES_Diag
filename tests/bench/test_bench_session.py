@@ -62,6 +62,8 @@ def test_manual_requires_device_action_and_never_becomes_automatic_pass():
     assert s.results['osd.video'].state == 'running'
     cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': 'osd.video', 'request_id': 17, 'state': 'needs_action'}))
     cycle.manual('pass')
+    assert s.results['osd.video'].state == 'needs_action'
+    cycle.handle(Frame(2, 0, 0, {'id': 17, 'ok': True}))
     assert s.results['osd.video'].state == 'manual_passed'
 
 
@@ -156,3 +158,51 @@ def test_freshness_flag_requires_a_boolean(fresh):
     s=identified()
     s.sensor({'sensor':'imu0','sample_count':1,'fresh':fresh})
     assert not s.readings('imu0')[1]
+
+
+@pytest.mark.parametrize('reply',[True,False,None])
+def test_manual_confirmation_requires_matching_ack_and_has_timeout(reply):
+    now=[1.0]; s=identified(); s.clock=lambda:now[0]
+    sent=[]
+    def send(op,**kw): sent.append((op,kw)); return len(sent)
+    cycle=Cycle(s,send); cycle.start(['osd.video']); cycle.continue_step()
+    cycle.handle(Frame(3,1,0,{'event':'result','test':'osd.video','request_id':1,'state':'needs_action','code':9002}))
+    cycle.manual('pass')
+    assert cycle.busy and s.results['osd.video'].state=='needs_action'
+    cycle.handle(Frame(2,2,0,{'id':99,'ok':True}))
+    assert s.results['osd.video'].state=='needs_action'
+    if reply is None:
+        now[0]+=4; cycle.tick()
+    else: cycle.handle(Frame(2,3,0,{'id':2,'ok':reply}))
+    assert not cycle.busy
+    assert s.results['osd.video'].state==('manual_passed' if reply else 'blocked')
+
+
+def test_manual_failed_send_never_claims_pass():
+    s=identified(); ids=iter([1,-1,3])
+    cycle=Cycle(s,lambda *a,**k:next(ids)); cycle.start(['osd.video']); cycle.continue_step()
+    cycle.handle(Frame(3,0,0,{'event':'result','test':'osd.video','request_id':1,'state':'needs_action'}))
+    cycle.manual('pass')
+    assert s.results['osd.video'].state=='blocked' and not cycle.busy
+
+
+def test_manual_window_expires_locally_and_late_ack_cannot_restore_pass():
+    now=[1.0]; s=identified(); s.clock=lambda:now[0]
+    cycle=Cycle(s,lambda *a,**k:1); cycle.start(['osd.video']); cycle.continue_step()
+    cycle.handle(Frame(3,0,0,{'event':'result','test':'osd.video','request_id':1,'state':'needs_action'}))
+    now[0]+=31; cycle.tick(); cycle.manual('pass')
+    cycle.handle(Frame(2,0,0,{'id':1,'ok':True}))
+    assert s.results['osd.video'].state=='blocked' and s.results['osd.video'].code==9002
+
+
+def test_skipped_step_counts_as_finished_but_not_passed():
+    s=identified(); cycle=Cycle(s,lambda *a,**k:1)
+    cycle.start(['i2c.j5']); cycle.skip()
+    assert s.results['i2c.j5'].state=='skipped'
+    assert s.totals()['done']==1 and s.totals()['passed']==0 and s.totals()['unavailable']==2
+
+
+def test_unsupported_modes_are_not_sent_to_hardware():
+    s=identified(); sent=[]; cycle=Cycle(s,lambda *a,**k:sent.append(k))
+    cycle.start(['dshot.capture','rcin.sbus'])
+    assert not cycle.busy and not sent

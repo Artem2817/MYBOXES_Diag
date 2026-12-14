@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = 'd730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD = 'MBX_V2_Test'
-VERSION = '0.3.3'
+VERSION = '0.3.5'
 
 
 def main():

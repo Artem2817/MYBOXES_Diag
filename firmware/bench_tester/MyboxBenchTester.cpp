@@ -293,6 +293,8 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
         if (dut_connected && last_peer_uptime && uint32_t(uptime-last_peer_uptime) > 0x80000000U) {
             memset(uart_good, 0, sizeof(uart_good));
             finish("blocked", 1004, "Плата перезапустилась при идентификации");
+            stop_hardware();
+            send_usb(3, "{\"event\":\"dut_link\",\"connected\":false,\"code\":1004}");
         }
         if (strcmp(new_uid, dut_uid)) { memset(uart_good, 0, sizeof(uart_good)); }
         strncpy(dut_uid, new_uid, sizeof(dut_uid)-1); strncpy(dut_profile, profile, sizeof(dut_profile)-1);
@@ -445,7 +447,7 @@ void run(const bench::Command &command) {
 void command(const bench::Command &c) {
     last_pc = AP_HAL::millis();
     if (!strcmp(c.op, "info")) {
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.3\",\"build_id\":\"%s\",\"uid\":\"%s\",\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.5\",\"build_id\":\"%s\",\"uid\":\"%s\",\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -460,7 +462,13 @@ void command(const bench::Command &c) {
         manual_pending=false; stop_hardware(); reply(c.id, true); return;
     }
     if (!strcmp(c.op, "manual")) {
-        if (manual_pending && dut_connected) { send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id()); }
+        if (!manual_pending || active.phase!=Phase::Idle || !dut_connected || strcmp(c.test,active.test) ||
+            (strcmp(c.answer,"pass") && strcmp(c.answer,"fail") && strcmp(c.answer,"skip"))) {
+            reply(c.id,false,1006,"Ручной шаг уже завершён или подтверждение относится к другой проверке"); return;
+        }
+        if (!send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id())) {
+            reply(c.id,false,1006,"Не удалось отправить остановку проверяемой плате"); return;
+        }
         manual_pending=false; reply(c.id, true); return;
     }
     reply(c.id, false, 1006, "Неизвестная команда");

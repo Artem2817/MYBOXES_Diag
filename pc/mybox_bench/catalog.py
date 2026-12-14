@@ -31,7 +31,7 @@ def tests_for(profile):
         tests.append(Test('pwm.14.manual', 'PWM14: внешнее измерение', 'Выходы', 'manual',
                           prompt='Измерьте PWM14 J10/2 осциллографом и подтвердите результат.'))
     tests += [Test('rcin.ppm', 'RCIN: известные каналы PPM', 'RCIN'),
-              Test('rcin.sbus', 'RCIN: кадры SBUS', 'RCIN'),
+              Test('rcin.sbus', 'RCIN: кадры SBUS', 'RCIN', 'unavailable', prompt='SBUS пока не реализован; в этот прогон не входит.'),
               Test('rcin.loss', 'RCIN: потеря сигнала', 'RCIN')]
     for port in ('j5', 'j4', 'j11'):
         tests.append(Test(f'i2c.{port}', f'I²C: разъём {port.upper()}', 'I²C', 'prepare',
@@ -60,7 +60,7 @@ def tests_for(profile):
                           timeout_s=35 if id_=='safety.button' else 12,
                           prompt='После «Продолжить» нажмите и отпустите кнопку safety.' if id_=='safety.button' else prompt))
     tests += [Test('stress.combined', 'Совместная работа датчиков, SD и связи', 'Общий прогон', timeout_s=45),
-              Test('dshot.capture', 'DShot: измерение кадров', 'Выходы'),
+              Test('dshot.capture', 'DShot: измерение кадров', 'Выходы', 'unavailable', prompt='DShot пока не реализован; в этот прогон не входит.'),
               Test('usb.dut', 'USB проверяемой платы', 'Сервис', 'manual',
                    prompt='Подключите USB проверяемой платы к ПК. Проверьте идентификацию и обмен; ток нагрева сейчас не оценивается.'),
               Test('swd.external', 'SWD и режим загрузки', 'Сервис', 'manual',

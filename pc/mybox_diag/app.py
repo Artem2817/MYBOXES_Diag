@@ -55,9 +55,6 @@ class Window(QMainWindow):
         self.port_identity=None
         self.output=Path(args.output).resolve();self.output.mkdir(parents=True,exist_ok=True)
         self._build_ui();self.runner=AutoRunner(self.command,self.auto_failed);self.awaiting_initial=False;self.refresh_ports();self.timer=QTimer(self);self.timer.timeout.connect(self.refresh_view);self.timer.start(50)
-        if args.demo or args.smoke_demo:QTimer.singleShot(100,self.connect_demo)
-        if args.smoke_demo:
-            QTimer.singleShot(3500,self.smoke_finish)
     def _build_ui(self):
         central=QWidget();self.setCentralWidget(central);layout=QVBoxLayout(central);layout.setContentsMargins(26,22,26,18);layout.setSpacing(20)
         bar=QHBoxLayout();brand=QLabel('MYBOX');brand.setObjectName('brand');bar.addWidget(brand)
@@ -66,7 +63,7 @@ class Window(QMainWindow):
         self.refresh_button=QPushButton('↻');self.refresh_button.setToolTip('Обновить порты');self.refresh_button.setFixedWidth(40);self.refresh_button.clicked.connect(self.refresh_ports);bar.addWidget(self.refresh_button)
         self.connect_button=QPushButton('Подключить');self.connect_button.clicked.connect(self.toggle_connection);bar.addWidget(self.connect_button)
         more=QToolButton();more.setText('•••');more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup);menu=QMenu(more)
-        menu.addAction('Показания и график',lambda:self.data_dialog.show());menu.addAction('Журнал связи',lambda:self.log_dialog.show());menu.addAction('Настройки',lambda:self.settings_dialog.show());menu.addSeparator();menu.addAction('Демонстрация',self.connect_demo);more.setMenu(menu);bar.addWidget(more);layout.addLayout(bar)
+        menu.addAction('Показания и график',lambda:self.data_dialog.show());menu.addAction('Журнал связи',lambda:self.log_dialog.show());menu.addAction('Настройки',lambda:self.settings_dialog.show());more.setMenu(menu);bar.addWidget(more);layout.addLayout(bar)
         split=QSplitter(Qt.Orientation.Horizontal);split.setChildrenCollapsible(False);layout.addWidget(split,1)
         left=QFrame();left.setObjectName('orientationPanel');left.setMinimumWidth(360);ll=QVBoxLayout(left);ll.setContentsMargins(22,22,22,22);ll.setSpacing(12)
         top=QHBoxLayout();label=QLabel('Положение платы');label.setObjectName('sectionTitle');top.addWidget(label);top.addStretch();self.board_name=QLabel('MYBOX');self.board_name.setObjectName('eyebrow');top.addWidget(self.board_name);ll.addLayout(top)
@@ -94,7 +91,7 @@ class Window(QMainWindow):
         self.settings_dialog=QDialog(self);self.settings_dialog.setWindowTitle('Настройки');self.settings_dialog.resize(480,300);settings=QVBoxLayout(self.settings_dialog)
         self.reconnect=QCheckBox('Подключаться снова при обрыве USB');self.reconnect.setChecked(True);settings.addWidget(self.reconnect)
         self.rate=QSpinBox();self.rate.setRange(0,100);self.rate.setValue(20);self.rate.setSuffix(' Гц');settings.addWidget(QLabel('Частота передачи показаний'));settings.addWidget(self.rate);b=QPushButton('Применить частоту');b.clicked.connect(lambda:self.command('stream',rate=self.rate.value()));settings.addWidget(b)
-        self.profile=QComboBox();self.profile.addItems(['MyboxH743_mini','MyboxH743_mini_v2','MyboxH743_mini_v2_vib']);self.profile.setCurrentIndex(2);settings.addWidget(QLabel('Профиль для демонстрации'));settings.addWidget(self.profile)
+        self.profile=QComboBox();self.profile.addItems(['MyboxH743_mini','MyboxH743_mini_v2','MyboxH743_mini_v2_vib']);self.profile.setCurrentIndex(2);settings.addWidget(QLabel('Профиль платы'));settings.addWidget(self.profile)
         self.board_info=QLabel('Плата не подключена');self.board_info.setWordWrap(True);self.board_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);settings.addWidget(self.board_info)
         self.data_dialog=ChartsDialog(self.plot_data,self);self.sensor_tree=self.data_dialog.sensor_tree;self.raw=self.data_dialog.raw;self.link_stats=self.data_dialog.link_stats
         self.setStyleSheet("""
@@ -143,32 +140,31 @@ class Window(QMainWindow):
         for p in ports:self.ports.addItem(f'{p.device} · {p.description}',p.device)
         for i in range(self.ports.count()):
             if self.ports.itemData(i)==previous:self.ports.setCurrentIndex(i);break
-    def _new_session(self,demo):
+    def _new_session(self):
         if self.session:self.session.close()
-        self.session=Session(demo);self.session.start_recording(self.output);self.items.clear();self.samples.clear();self.sensor_tree.clear();self.telemetry_items.clear();self.plot_data.clear();self.data_dialog.reset();self.receipts.clear();self.orientations.clear();self._latest_seq.clear()
+        self.session=Session();self.session.start_recording(self.output);self.items.clear();self.samples.clear();self.sensor_tree.clear();self.telemetry_items.clear();self.plot_data.clear();self.data_dialog.reset();self.receipts.clear();self.orientations.clear();self._latest_seq.clear()
         self.runner.cancel()
         for card in self.cards.values():card.clear()
         for detail in self.module_details.values():detail.clear()
-    def _connect(self,port=None,demo=False,retry=False):
+    def _connect(self,port=None,retry=False):
         if self.closing:return
-        if self.worker and self.worker.isRunning():self.disconnect();QTimer.singleShot(200,lambda:self._connect(port,demo));return
+        if self.worker and self.worker.isRunning():self.disconnect();QTimer.singleShot(200,lambda:self._connect(port));return
         if not retry:
-            self._new_session(demo)
-            self.port_identity=capture_port(port,list_ports.comports()) if not demo else None
+            self._new_session()
+            self.port_identity=capture_port(port,list_ports.comports())
         else:
             self.session.catalog_complete=False;self.session.catalog_seen.clear();self.session.tests.clear();self.session.results.clear();self.items.clear()
             self.runner.cancel()
             for card in self.cards.values():card.clear()
             for detail in self.module_details.values():detail.clear()
-        self.auto_retry=not demo;self.last_port=port;self.connected=False
+        self.auto_retry=True;self.last_port=port;self.connected=False
         self.awaiting_initial=True
-        w=Connection(port=port,demo=demo,profile=self.profile.currentText(),rate=self.rate.value());self.worker=w;self._workers.append(w)
+        w=Connection(port=port,profile=self.profile.currentText(),rate=self.rate.value());self.worker=w;self._workers.append(w)
         w.frames.connect(lambda f:self.on_frames(f) if self.worker is w else None);w.status.connect(lambda t:self.on_status(t) if self.worker is w else None);w.fault.connect(lambda t:self.on_fault(t) if self.worker is w else None);w.stats.connect(lambda t:self.on_stats(t) if self.worker is w else None);w.finished.connect(lambda:self._finished(w));w.start()
     def connect_port(self):
         port=self.selected_port()
         if not port:self.on_fault('Выберите или введите COM-порт');return
         self._connect(port)
-    def connect_demo(self):self._connect(demo=True)
     def disconnect(self):
         self.auto_retry=False;self.awaiting_initial=False;self.runner.cancel()
         self.connect_button.setText('Подключить');self.banner.setText('Отключено')
@@ -190,9 +186,9 @@ class Window(QMainWindow):
             QTimer.singleShot(2000,self._retry)
     def on_status(self,text):
         if self.session:self.session.note('connection',state=text)
-        self.connected=text in ('Подключено','ДЕМОНСТРАЦИЯ');self.banner.setText('Демонстрация · данные смоделированы' if text=='ДЕМОНСТРАЦИЯ' else text)
+        self.connected=text=='Подключено';self.banner.setText(text)
         self.connect_button.setText('Отключить' if self.connected else 'Подключить');self.full.setEnabled(self.connected);self.stop_button.setEnabled(self.connected)
-        self.banner.setStyleSheet('color:#ffd166' if text=='ДЕМОНСТРАЦИЯ' else 'color:#8d96aa')
+        self.banner.setStyleSheet('color:#8d96aa')
     def on_fault(self,text):
         self.log.append('Ошибка / событие: '+text)
         if not self.connected:self.banner.setText('Нет связи · ожидание платы' if self.auto_retry else 'Не удалось подключиться')
@@ -210,7 +206,7 @@ class Window(QMainWindow):
         for f in frames:
             b=f.body
             if f.kind==2 and b.get('op')=='info':
-                if self.session.board and self.session.board.get('uid')!=b.get('uid'):self._new_session(bool(b.get('demo')))
+                if self.session.board and self.session.board.get('uid')!=b.get('uid'):self._new_session()
                 self.board_info.setText(f"{b['profile']} · {b['mcu']} · UID {b['uid']} · {b['firmware']} · сборка {b['build_id']} · протокол {b['protocol']}\nРевизия из сборки; аппаратное определение ревизии отсутствует. Запись сеанса включена.")
                 self.data_dialog.set_board(b)
                 self.imu_select.clear()
@@ -284,7 +280,7 @@ class Window(QMainWindow):
             card=self.cards[module];level,state,count=module_health(tests,self.session.results,self.connected,complete,fresh)
             card.set_health(level,state,count);detail=self.module_details[module];detail.live.setText('\n'.join(live));detail.live.setVisible(bool(live));levels.append(level)
         good=levels.count('good');bad=levels.count('bad')
-        self.summary.setText(('Демо · ' if self.session.demo else '')+(f'Ошибки: {bad} · проверено блоков: {good}/{len(MODULES)}' if bad else f'Проверено блоков: {good}/{len(MODULES)}'))
+        self.summary.setText((f'Ошибки: {bad} · проверено блоков: {good}/{len(MODULES)}' if bad else f'Проверено блоков: {good}/{len(MODULES)}'))
         self.summary.setToolTip(self.session.conclusion()+' · запись отчёта выполняется автоматически')
     def zero(self):self.orientations[(self.imu_select.currentData() or 'imu0')].reset_zero()
     def run_full(self):
@@ -309,14 +305,6 @@ class Window(QMainWindow):
             source=self.session.directory/'telemetry.csv'
             if source.resolve()!= (Path(directory)/'telemetry.csv').resolve():shutil.copy2(source,Path(directory)/'telemetry.csv')
             self.statusBar().showMessage('Сохранено: '+str(report),10000)
-    def smoke_finish(self):
-        if not self.session or not self.session.board or not self.session.latest:
-            print('DEMO_SMOKE_FAILED',flush=True);QApplication.instance().exit(2);return
-        self.refresh_view();self.grab().save(str(self.output/'demo-window.png'))
-        self.data_dialog.show();QApplication.processEvents()
-        for group in ('imu','baro'):
-            self.data_dialog.select_group(group);self.data_dialog.refresh();QApplication.processEvents();self.data_dialog.grab().save(str(self.output/f'demo-{group}-chart.png'))
-        self.data_dialog.close();self.session.export(self.output/'demo-report');self.session._csv.flush();shutil.copy2(self.session.directory/'telemetry.csv',self.output/'demo-report/telemetry.csv');print('DEMO_SMOKE_OK',flush=True);self.close()
     def closeEvent(self,event):
         self.closing=True
         self.runner.cancel();self.auto_retry=False
@@ -327,6 +315,6 @@ class Window(QMainWindow):
         event.accept()
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--demo',action='store_true');parser.add_argument('--smoke-demo',action='store_true');parser.add_argument('--output',default='MyboxReports');args=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--output',default='MyboxReports');args=parser.parse_args()
     app=QApplication(sys.argv[:1]);pg.setConfigOptions(antialias=False);window=Window(args);window.show();return app.exec()
 if __name__=='__main__':raise SystemExit(main())

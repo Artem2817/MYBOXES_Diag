@@ -26,7 +26,7 @@ def verify(directory, checkout=None, role='tester', profile=None):
         if hashlib.sha256((directory/entry['name']).read_bytes()).hexdigest() != entry['sha256']:
             raise ValueError('Package hash mismatch: '+entry['name'])
     stem = manifest.get('stem',('MyboxTester-' if role=='tester' else 'MyboxDut-')+manifest['version']+'-V2')
-    expected_id={'v1':1478,'v2':1479,'v2_vib':1480}[manifest.get('profile','v2')]
+    expected_id={'v1':1478,'v2':1479,'v2_vib':1480,'v2_tester':1479}[manifest.get('profile','v2')]
     if profile and manifest['profile']!=profile: raise ValueError('Wrong DUT profile')
     binary = (directory/(stem+'.bin')).read_bytes()
     application = read(directory/(stem+'.hex'))

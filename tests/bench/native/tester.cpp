@@ -101,7 +101,7 @@ int main(int argc,char **argv) {
   start("rcin.ppm"); ack(); fake_ms+=751; hal.scheduler->timer();
   uint8_t packet[100]; auto n=bench::encode(packet,1,10,fake_ms,"{\"id\":123,\"op\":\"ping\"}");
   for(size_t i=0;i<n;i++) usb->rx.push_back(packet[i]); loop();
- } else if(!strcmp(s,"manual_kept") || !strcmp(s,"manual_reboot")) {
+ } else if(!strcmp(s,"manual_kept") || !strcmp(s,"manual_reboot") || !strcmp(s,"manual_wrong_test") || !strcmp(s,"manual_late")) {
   start("osd.video"); char j[400]; snprintf(j,sizeof(j),"{\"uid\":\"DUT1\",\"event\":\"peer_result\",\"id\":%u,\"test\":\"osd.video\",\"state\":\"needs_action\",\"code\":9002}",active.nonce);
   ports[5]->tx.clear(); inject(j);
   if(!manual_pending || !ports[5]->tx.empty()) return 6;
@@ -109,7 +109,13 @@ int main(int argc,char **argv) {
    usb->tx.clear(); inject("{\"uid\":\"DUT1\",\"id\":42,\"ok\":true}",2,5,1);
    fwrite(usb->tx.data(),1,usb->tx.size(),stdout); return 0;
   }
-  bench::Command c; c.id=40; strcpy(c.op,"manual"); command(c);
+  bench::Command c; c.id=40; strcpy(c.op,"manual"); strcpy(c.test,!strcmp(s,"manual_wrong_test")?"heater.current":"osd.video"); strcpy(c.answer,"pass");
+  if(!strcmp(s,"manual_late")) { manual_pending=false; active.phase=Phase::Ready; strcpy(active.test,"uart.j7.rx"); }
+  command(c);
+  if(!strcmp(s,"manual_wrong_test") || !strcmp(s,"manual_late")) {
+   if(!ports[5]->tx.empty() || (!strcmp(s,"manual_wrong_test") && !manual_pending) || (!strcmp(s,"manual_late") && active.phase!=Phase::Ready)) return 8;
+   fwrite(usb->tx.data(),1,usb->tx.size(),stdout); return 0;
+  }
   if(manual_pending || ports[5]->tx.empty()) return 7;
  } else return 3;
  fwrite(usb->tx.data(),1,usb->tx.size(),stdout);

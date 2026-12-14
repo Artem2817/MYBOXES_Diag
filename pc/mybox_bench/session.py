@@ -10,11 +10,11 @@ import uuid
 from . import VERSION
 from .catalog import tests_for
 
-TERMINAL = {'passed', 'failed', 'blocked', 'not_tested', 'manual_passed', 'manual_failed', 'unavailable', 'cancelled'}
+TERMINAL = {'passed', 'failed', 'blocked', 'not_tested', 'skipped', 'manual_passed', 'manual_failed', 'unavailable', 'cancelled'}
 LABELS = {'not_tested': 'Не проверено', 'running': 'Проверяется', 'passed': 'Проверено',
           'failed': 'Ошибка', 'blocked': 'Нет условий', 'needs_action': 'Нужно действие',
           'manual_passed': 'Подтверждено оператором', 'manual_failed': 'Отклонено оператором',
-          'unavailable': 'Режим не реализован', 'cancelled': 'Остановлено'}
+          'unavailable': 'Недоступно', 'cancelled': 'Остановлено', 'skipped': 'Пропущено'}
 
 
 @dataclass
@@ -48,6 +48,9 @@ class Session:
         self.tests = tests_for(profile)
         self.by_id = {t.id: t for t in self.tests}
         self.results = {t.id: Result() for t in self.tests}
+        for test in self.tests:
+            if test.method == 'unavailable':
+                self.results[test.id] = Result(state='unavailable', code=9002, detail=test.prompt, origin='catalog')
         self.session_id = uuid.uuid4().hex
         self.created = datetime.now(timezone.utc).isoformat()
         self.events = []
@@ -117,10 +120,17 @@ class Session:
             fresh = fresh and body['sample_count'] == item['counter'] and self.clock() - item['changed'] < max_age
         return body, fresh
 
+    def totals(self):
+        counts = {state: 0 for state in LABELS}
+        for result in self.results.values():
+            counts[result.state] += 1
+        counts['done'] = sum(v for k, v in counts.items() if k not in ('not_tested', 'running', 'needs_action', 'unavailable'))
+        return counts
+
     def report(self):
         return {'schema': 1, 'version': VERSION, 'scope': self.scope, 'session_id': self.session_id,
                 'created': self.created, 'profile': self.profile, 'tester': self.tester, 'dut': self.dut,
-                'results': {k: asdict(v) for k, v in self.results.items()},
+                'results': {k: asdict(v) for k, v in self.results.items()}, 'summary': self.totals(),
                 'telemetry': {k: v['body'] for k, v in self.telemetry.items()}, 'events': self.events,
                 'adc_scope': 'live_voltage_only_no_automatic_verdict'}
 
@@ -139,6 +149,8 @@ class Session:
         html = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>' + escape(title) + '</title>'
         html += '<style>body{font:15px system-ui;margin:32px;color:#17202b}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left}th{background:#e9eef4}</style>'
         html += '<h1>' + escape(title) + '</h1><p>Область: ' + escape(self.scope) + '. ADC — только показания напряжений.</p>'
+        counts = self.totals()
+        html += '<p>Проверено: %s; подтверждено оператором: %s; ошибок: %s; нет условий: %s; пропущено: %s; недоступно: %s.</p>' % (counts['passed'], counts['manual_passed'], counts['failed']+counts['manual_failed'], counts['blocked'], counts['skipped'], counts['unavailable'])
         html += '<p>Сеанс: ' + escape(self.session_id) + '</p><table><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Подробности</th><th>Ожидалось</th><th>Получено</th><th>Источник</th><th>Этап</th><th>Направление</th><th>Измерения</th></tr>'
         html += ''.join(rows) + '</table></html>'
         (dest / 'report.html').write_text(html, encoding='utf-8')
@@ -155,6 +167,8 @@ class Cycle:
         self.awaiting = False
         self.waiting_manual = False
         self.awaiting_confirmation = False
+        self.confirmation_id = None
+        self.confirmation_answer = None
 
     @property
     def busy(self):
@@ -163,12 +177,13 @@ class Cycle:
     def start(self, ids=None):
         if self.busy:
             return
-        self.queue = list(ids or self.session.by_id)
+        self.queue = [key for key in (ids or self.session.by_id) if self.session.by_id[key].method != 'unavailable']
         self._next()
 
     def _next(self):
         self.current = None
         self.pending_id = None
+        self.confirmation_id = self.confirmation_answer = None
         self.awaiting = self.waiting_manual = self.awaiting_confirmation = False
         while self.queue:
             key = self.queue.pop(0)
@@ -214,24 +229,40 @@ class Cycle:
         test = self.session.by_id[self.current]
         if test.method != 'manual':
             return
-        self.send('manual', test=test.id, answer=answer)
-        if answer == 'skip':
-            self.session.set_result(test.id, 'not_tested', 9002, 'Оператор пропустил проверку', origin='operator')
-        else:
-            self.session.set_result(test.id, 'manual_passed' if answer == 'pass' else 'manual_failed',
-                                    detail='Наблюдение оператора', origin='operator')
-        self._next()
+        request_id = self.send('manual', test=test.id, answer=answer)
+        if type(request_id) is not int or request_id <= 0:
+            self.send('stop')
+            self.session.set_result(test.id, 'blocked', 1005, 'Подтверждение не доставлено тестеру; повторите шаг')
+            self._next()
+            return
+        self.confirmation_id, self.confirmation_answer = request_id, answer
+        self.confirmation_deadline = self.session.clock() + 3
+        self.awaiting_confirmation = self.waiting_manual = False
+        self.changed()
 
     def skip(self):
         if self.current and self.waiting_manual:
             key = self.current
             self.send('stop')
-            self.session.set_result(key, 'not_tested', 9002, 'Шаг пропущен оператором', origin='operator')
+            self.session.set_result(key, 'skipped', 9002, 'Шаг пропущен оператором', origin='operator')
             self._next()
 
     def handle(self, frame):
         body = frame.body
         if not self.current:
+            return
+        if self.confirmation_id and frame.kind == 2 and type(body.get('id')) is int and body['id'] == self.confirmation_id:
+            if body.get('ok') is not True:
+                self.send('stop')
+                self.session.set_result(self.current, 'blocked', 1006, 'Тестер не принял подтверждение; повторите шаг')
+            else:
+                answer = self.confirmation_answer
+                previous = asdict(self.session.results[self.current])
+                previous.update(state='skipped' if answer == 'skip' else 'manual_passed' if answer == 'pass' else 'manual_failed',
+                                code=9002 if answer == 'skip' else 0, origin='operator',
+                                detail='Шаг пропущен оператором' if answer == 'skip' else 'Наблюдение оператора; подтверждение принято тестером')
+                self.session.set_result(self.current, **previous)
+            self._next()
             return
         if frame.kind == 2 and type(body.get('id')) is int and body.get('id') == self.pending_id and not body.get('ok', False):
             self.session.set_result(self.current, 'blocked', body.get('code', 1006), body.get('detail', 'Команда отклонена'))
@@ -259,15 +290,21 @@ class Cycle:
                 self.waiting_manual = True
                 self.awaiting_confirmation = True
                 self.awaiting = False
+                self.deadline = self.session.clock() + 30
                 self.changed()
             else:
                 self._next()
 
     def tick(self):
-        if self.current and self.awaiting and self.session.clock() > self.deadline:
+        if self.current and self.confirmation_id and self.session.clock() > self.confirmation_deadline:
+            self.send('stop')
+            self.session.set_result(self.current, 'blocked', 1006, 'Нет ответа тестера на подтверждение; повторите шаг')
+            self._next()
+        elif self.current and (self.awaiting or self.awaiting_confirmation) and self.session.clock() > self.deadline:
             key = self.current
             self.send('stop')
-            self.session.set_result(key, 'blocked', 1006, 'Истёк срок проверки; результат не получен')
+            self.session.set_result(key, 'blocked', 9002 if self.awaiting_confirmation else 1006,
+                                    'Окно ручной проверки истекло; повторите шаг' if self.awaiting_confirmation else 'Истёк срок проверки; результат не получен')
             self._next()
 
     def stop(self, detail='Остановлено оператором'):
@@ -277,5 +314,6 @@ class Cycle:
         self.queue = []
         self.current = None
         self.pending_id = None
+        self.confirmation_id = self.confirmation_answer = None
         self.awaiting = self.waiting_manual = self.awaiting_confirmation = False
         self.changed()

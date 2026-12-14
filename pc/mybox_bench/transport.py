@@ -21,14 +21,21 @@ class Transport:
     def open(self, device):
         self.close()
         self.port = serial.Serial(device, 115200, timeout=0, write_timeout=.15)
-        self.port.reset_input_buffer()
+        try:
+            self.port.reset_input_buffer()
+        except (OSError, serial.SerialException):
+            self.close()
+            raise
         self.parser = Parser()
         self.last_rx = time.monotonic()
 
     def close(self):
-        if self.port:
-            self.port.close()
-        self.port = None
+        port, self.port = self.port, None
+        if port:
+            try:
+                port.close()
+            except (OSError, serial.SerialException):
+                pass
 
     def send(self, op, **fields):
         if not self.port:

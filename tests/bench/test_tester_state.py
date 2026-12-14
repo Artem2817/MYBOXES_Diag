@@ -46,3 +46,10 @@ def test_production_state_machine(tester_binary, scenario, state, code):
     else:
         assert len(results) == 1
         assert (results[0]['state'], results[0]['code']) == (state, code)
+
+
+@pytest.mark.parametrize('scenario',['manual_wrong_test','manual_late'])
+def test_wrong_or_late_manual_confirmation_is_rejected_without_stopping_another_test(tester_binary,scenario):
+    frames=Parser().feed(subprocess.check_output([str(tester_binary),scenario]))
+    reply=[f.body for f in frames if f.kind==2 and f.body.get('id')==40][-1]
+    assert reply['ok'] is False and reply['code']==1006

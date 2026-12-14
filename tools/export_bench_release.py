@@ -7,9 +7,9 @@ from pathlib import Path
 import shutil
 import zipfile
 from bench_sources import pc_source_hash
-from build_dut import ROOT, PROFILES, source_hash
+from build_dut import ROOT, PROFILES, source_hash, VERSION as DUT_VERSION
 
-VERSION='0.3.4'
+VERSION='0.3.5'
 REPOSITORY='Artem2817/MYBOXES_Diag'
 BASE=f'https://github.com/{REPOSITORY}/releases/download/v{VERSION}/'
 
@@ -20,7 +20,7 @@ def sha(path):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--output',type=Path,default=ROOT/'dist/release-0.3.4')
+    parser.add_argument('--output',type=Path,default=ROOT/f'dist/release-{VERSION}')
     args=parser.parse_args()
     output=args.output.resolve()
     if output.exists() and any(output.iterdir()): raise ValueError('Use an empty export directory')
@@ -28,7 +28,8 @@ def main():
     kit=output/f'MyboxBench-{VERSION}-all-profiles'
     kit.mkdir()
     app=json.loads((ROOT/'dist/bench-windows-package.json').read_text())
-    if app['version']!='0.3.3' or app['source_sha256']!=pc_source_hash(ROOT): raise ValueError('PC source mismatch')
+    if app['version']!=VERSION or app['source_sha256']!=pc_source_hash(ROOT) or not app.get('native_windows_startup_checked'):
+        raise ValueError('Validated current PC application required')
     def copy(source,destination):
         destination.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(source,destination)
     def write(destination,body):
@@ -49,6 +50,7 @@ def main():
             raise ValueError('Validated image required: '+key)
         if key.startswith('dut') and manifest['source_sha256']!=source_hash(profile): raise ValueError('DUT sources changed')
         if key=='tester':
+            if manifest['version']!=VERSION: raise ValueError('Matching tester version required')
             digest=hashlib.sha256()
             for p in sorted([*(ROOT/'firmware/bench_tester').iterdir(),*(ROOT/'firmware/bench_shared').iterdir()],key=lambda p:p.relative_to(ROOT).as_posix()):
                 if p.is_file(): digest.update(p.name.encode()+b'\0'+p.read_bytes())
@@ -69,16 +71,18 @@ def main():
     copy(ROOT/'dist/bench-windows-package.json',kit/'windows-package.json')
     for p in (ROOT/'dist/windows-standalone/third-party-licenses').rglob('*'):
         if p.is_file(): copy(p,kit/'third-party-licenses'/p.relative_to(ROOT/'dist/windows-standalone/third-party-licenses'))
-    dut_kit=ROOT/f'dist/MyboxDut-{VERSION}-all-profiles'
+    dut_kit=ROOT/f'dist/MyboxDut-{DUT_VERSION}-all-profiles'
     checks=(dut_kit/'SHA256SUMS.txt').read_text().splitlines()
     for line in checks:
         digest,name=line.split('  ',1)
         source=dut_kit/name
         if sha(source)!=digest: raise ValueError('DUT package changed')
         copy(source,kit/name)
-    copy(ROOT/'docs/BENCH-RELEASE-0.3.4.ru.md',kit/'START.ru.md')
-    copy(ROOT/'docs/BENCH-RELEASE-0.3.4.ru.md',output/'START.ru.md')
-    for p in (ROOT/'docs').glob('BENCH-*.ru.md'): copy(p,kit/p.name)
+    copy(ROOT/f'docs/BENCH-RELEASE-{VERSION}.ru.md',kit/'START.ru.md')
+    copy(ROOT/f'docs/BENCH-RELEASE-{VERSION}.ru.md',output/'START.ru.md')
+    for name in ('BENCH-CONNECTIONS.ru.md','BENCH-PROTOCOL.ru.md','BENCH-DUT-0.3.4.ru.md',f'BENCH-RELEASE-{VERSION}.ru.md'):
+        copy(ROOT/'docs'/name,kit/name)
+    copy(ROOT/f'examples/bench-{VERSION}-tests.xml',kit/'software-tests.xml')
     records={p.relative_to(kit).as_posix():sha(p) for p in kit.rglob('*') if p.is_file()}
     (kit/'SHA256SUMS.txt').write_text(''.join(value+'  '+name+'\n' for name,value in sorted(records.items())),encoding='utf-8')
     archive=output/(kit.name+'.zip')

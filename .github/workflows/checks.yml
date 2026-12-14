@@ -36,9 +36,9 @@ jobs:
       - name: Test protocol, reports, hardware profiles and UI
         run: python -m pytest tests -q
       - name: Run bench UI without hardware claims
-        run: python pc/run.py --smoke-test --output dist/bench-smoke
+        run: python tools/check_bench_ui.py --output dist/interface-check
       - uses: actions/upload-artifact@v4
         with:
-          name: myboxdiag-bench-smoke
-          path: dist/bench-smoke/
+          name: myboxdiag-interface-check
+          path: dist/interface-check/
           retention-days: 14

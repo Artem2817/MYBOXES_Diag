@@ -33,7 +33,7 @@ def identify(win):
 
 def test_no_equipment_never_starts_or_shows_green(window):
     assert not window.start_button.isEnabled()
-    assert all(r.state == 'not_tested' for r in window.session.results.values())
+    assert all(r.state in ('not_tested', 'unavailable') for r in window.session.results.values())
     assert all(label.text() == '— В' for label in window.adc_labels.values())
 
 
@@ -67,6 +67,7 @@ def test_manual_step_waits_even_if_agent_claims_pass(window):
     assert window.session.results['osd.video'].state == 'needs_action'
     assert window.cycle.waiting_manual
     window.cycle.manual('pass')
+    window.on_frame(Frame(2, 3, 0, {'id': 13, 'ok': True}))
     assert window.session.results['osd.video'].state == 'manual_passed'
 
 
@@ -116,3 +117,57 @@ def test_close_cancels_and_saves_pending_run(window):
     report = json.loads((window.last_report/'report.json').read_text(encoding='utf-8'))
     assert report['dut']['uid'] == 'DUT-FIXTURE'
     assert report['results']['uart.j13.rx']['state'] == 'cancelled'
+
+
+def test_manual_instructions_remain_visible_on_sensor_tab(window):
+    identify(window); window.cycle.send=lambda *a,**k:1
+    window.cycle.start(['osd.video']); window.tabs.setCurrentIndex(1)
+    assert window.action_panel.parentWidget() is window.centralWidget()
+    assert not window.action_panel.isHidden() and not window.continue_button.isHidden()
+
+
+def test_selected_profile_has_its_actual_pwm_and_i2c_wiring(window):
+    window.profile_box.setCurrentIndex(0)
+    text=window.instructions.toPlainText()
+    assert 'PWM1: J10/14 ↔ J10/15' in text and 'PWM14' in text and 'Все внешние I²C V1' in text
+    window.profile_box.setCurrentIndex(2)
+    assert 'PWM1: J10/14 ↔ J10/14' in window.instructions.toPlainText()
+
+
+def test_problem_filter_keeps_active_operator_step_visible(window):
+    identify(window); window.cycle.send=lambda *a,**k:1
+    window.session.set_result('sd.rw','failed',3304,'read mismatch')
+    window.result_filter.setCurrentIndex(1)
+    keys=list(window.session.by_id)
+    assert not window.table.isRowHidden(keys.index('sd.rw'))
+    assert window.table.isRowHidden(keys.index('pwm.1'))
+    window.cycle.start(['i2c.j5'])
+    assert not window.table.isRowHidden(keys.index('i2c.j5'))
+
+
+def test_tester_reboot_cancels_run_and_clears_measurements(window):
+    identify(window); window.tester_uptime=10000; window.run_in_progress=True
+    window.cycle.send=lambda *a,**k:1; window.cycle.start(['uart.j13.rx'])
+    window.session.sensor({'sensor':'imu0','sample_count':5,'fresh':True})
+    window.on_frame(Frame(3,1,20,{'event':'link','dut_connected':True}))
+    assert window.session.tester is None and not window.session.telemetry and not window.cycle.busy
+    assert window.last_report and 'перезапустился' in window.connection_label.text()
+
+
+def test_no_demo_or_smoke_switches_exist_in_production_entry():
+    import inspect
+    source=inspect.getsource(gui)
+    assert '--demo' not in source and '--smoke-test' not in source and 'software_smoke' not in source
+
+
+def test_profile_mismatch_is_actionable_on_main_screen(window):
+    identify(window)
+    window.on_frame(Frame(3,1,0,{'event':'dut_info','info':{'role':'dut','uid':'DUT-FIXTURE','profile':'v1'}}))
+    assert 'Выберите ревизию' in window.connection_label.text()
+
+
+def test_com_port_cannot_be_changed_or_rescanned_while_connected(window):
+    identify(window)
+    assert not window.port_box.isEnabled() and not window.refresh_button.isEnabled()
+    window.disconnect()
+    assert window.port_box.isEnabled() and window.refresh_button.isEnabled()

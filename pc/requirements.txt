@@ -1,4 +1,1 @@
-PySide6-Essentials==6.8.3
-pyserial==3.5
-pyqtgraph==0.13.7
-numpy==2.2.6
+-r requirements-bench.txt
