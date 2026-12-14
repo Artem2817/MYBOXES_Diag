@@ -19,6 +19,7 @@ class Bench:
         self.frames=[]
         self.parser=Parser()
         self.pads=[[False,False],[False,False]]
+        self.disconnected=set()  # Host-only cable faults, never part of the application.
 
     def command(self,side,command):
         child=self.children[side]
@@ -37,6 +38,8 @@ class Bench:
                 if port=='0':
                     if side==0: self.frames+=self.parser.feed(bytes.fromhex(hex_data),now=self.now/1000)
                 else:
+                    if (side, port) in self.disconnected:
+                        continue
                     # Physical J13/J7 connect to opposite HAL indices on V1.
                     wired={'1':'2','2':'1'}.get(port,port) if self.profile=='v1' else port
                     queue.append((1-side,self.command(1-side,f'rx {wired} {hex_data}')))
@@ -59,7 +62,7 @@ class Bench:
 
     def run(self,test):
         request=self.pc('run',test=test,profile=self.profile)
-        for _ in range(100):
+        for _ in range(500):
             found=[f.body for f in self.frames if f.body.get('event')=='result' and f.body.get('request_id')==request]
             if found: return found[-1]
             self.tick()
@@ -85,6 +88,20 @@ def test_uart_roundtrip_handoff_and_manual_observation(tester_binary,dut_binary)
         assert result['state']=='needs_action'
         bench.tick()
         bench.pc('manual',test='osd.video',answer='pass')
+    finally:
+        bench.close()
+
+
+@pytest.mark.parametrize('test,side,state,code', [('uart.j7.tx',0,'failed',2001), ('uart.j7.rx',1,'blocked',1006)])
+def test_broken_uart_wire_fails_and_recovers_without_restarting_agents(tester_binary,dut_binary,test,side,state,code):
+    bench=Bench(tester_binary,dut_binary)
+    try:
+        bench.pc('discover',profile='v2')
+        bench.disconnected.add((side,'2'))  # J7 on V2, while J14 control stays intact.
+        result=bench.run(test)
+        assert result['state']==state and result['code']==code,result
+        bench.disconnected.clear()
+        assert bench.run(test)['state']=='passed'
     finally:
         bench.close()
 

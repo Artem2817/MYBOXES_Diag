@@ -68,6 +68,20 @@
       "default_outcome": "blocked"
     },
     {
+      "code": 1010,
+      "symbol": "PC_TESTER_LINK_LOST",
+      "domain": "system",
+      "message_ru": "Прервана USB-связь ПК с тестером",
+      "default_outcome": "aborted"
+    },
+    {
+      "code": 1011,
+      "symbol": "TESTER_RESTARTED_OR_CHANGED",
+      "domain": "system",
+      "message_ru": "Тестер перезапустился или был заменён",
+      "default_outcome": "aborted"
+    },
+    {
       "code": 2001,
       "symbol": "UART_NO_DATA",
       "domain": "uart",
@@ -92,7 +106,7 @@
       "code": 2004,
       "symbol": "UART_FLOW_CONTROL_FAILED",
       "domain": "uart",
-      "message_ru": "RTS или CTS не управляет передачей ожидаемым образом",
+      "message_ru": "Уровень линии RTS/CTS не соответствует заданному",
       "default_outcome": "failed"
     },
     {

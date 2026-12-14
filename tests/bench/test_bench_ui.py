@@ -18,7 +18,7 @@ def window(tmp_path, monkeypatch):
     gui.setup_font(application)
     application.setStyleSheet(gui.STYLE)
     monkeypatch.setattr(gui, 'ports', lambda: [])
-    win = gui.Window(SimpleNamespace(output=str(tmp_path), smoke_test=False))
+    win = gui.Window(SimpleNamespace(output=str(tmp_path)))
     win.timer.stop()
     win.session.scope = 'software_fixture_no_hardware'
     yield win
@@ -27,8 +27,8 @@ def window(tmp_path, monkeypatch):
 
 
 def identify(win):
-    win.on_frame(Frame(2, 0, 0, {'id': 1, 'role': 'tester', 'protocol': 3, 'profile': 'v2_tester', 'uid': 'FIXTURE'}))
-    win.on_frame(Frame(3, 1, 0, {'event': 'dut_info', 'info': {'role': 'dut', 'uid': 'DUT-FIXTURE', 'profile': 'v2'}}))
+    win.on_frame(Frame(2, 0, 0, {'id': 1, 'role': 'tester', 'protocol': 3, 'profile': 'v2_tester', 'uid': 'FIXTURE', 'version':'0.3.5'}))
+    win.on_frame(Frame(3, 1, 0, {'event': 'dut_info', 'info': {'role': 'dut', 'uid': 'DUT-FIXTURE', 'profile': 'v2', 'protocol':3, 'version':'0.3.4', 'can_evidence':True}}))
 
 
 def test_no_equipment_never_starts_or_shows_green(window):
@@ -171,3 +171,99 @@ def test_com_port_cannot_be_changed_or_rescanned_while_connected(window):
     assert not window.port_box.isEnabled() and not window.refresh_button.isEnabled()
     window.disconnect()
     assert window.port_box.isEnabled() and window.refresh_button.isEnabled()
+
+
+def test_tester_alone_does_not_enable_full_board_run(window):
+    identify(window)
+    window.session.dut = None
+    window.refresh_results()
+    assert not window.start_button.isEnabled() and 'Не готово' in window.readiness_label.text()
+    calls=[]
+    window.cycle.send=lambda *a,**k:calls.append((a,k)) or 1
+    window.start()
+    assert not calls
+
+
+@pytest.mark.parametrize('target,field,value', [
+    ('tester','version','0.3.3'), ('tester','version',None),
+    ('dut','version','0.3.3'), ('dut','protocol',2), ('dut','can_evidence',False),
+])
+def test_incompatible_firmware_blocks_full_and_selected_test(window,target,field,value):
+    identify(window)
+    getattr(window.session,target)[field]=value
+    window.refresh_results()
+    assert not window.start_button.isEnabled()
+    window.table.selectRow(list(window.session.by_id).index('uart.j7.rx'))
+    window.mode_box.setCurrentIndex(1)
+    assert not window.start_button.isEnabled() and not window.repeat_button.isEnabled()
+    assert window.readiness_label.text().startswith('Не готово:')
+
+
+def test_full_run_reidentifies_dut_and_selected_run_sends_only_one_test(window):
+    identify(window)
+    sent=[]
+    window.cycle.send=lambda op,**fields:sent.append((op,fields)) or len(sent)
+    window.start()
+    assert window.session.dut['uid']=='DUT-FIXTURE'
+    assert window.cycle.current=='tester.usb' and window.cycle.queue[0]=='dut.identity'
+    window.cycle.stop()
+    sent.clear()
+    window.mode_box.setCurrentIndex(1)
+    window.table.selectRow(list(window.session.by_id).index('uart.j7.rx'))
+    window.start()
+    assert sent==[('run',{'test':'uart.j7.rx','profile':'v2'})]
+    assert not window.cycle.queue
+
+
+def test_tester_usb_can_be_checked_without_dut(window):
+    identify(window); window.session.dut=None
+    window.mode_box.setCurrentIndex(1)
+    window.table.selectRow(0)
+    assert window.start_button.isEnabled()
+    assert 'Связь ПК' in window.readiness_label.text()
+
+
+def test_error_card_and_saved_report_identify_connector_and_recovery(window):
+    import json
+    identify(window)
+    window.session.set_result('uart.j7.rx','failed',2001,'Нет 64 байт',origin='tester',
+                              direction='dut_to_tester',stage='uart_receive',actual=0,expected=64)
+    window.table.selectRow(list(window.session.by_id).index('uart.j7.rx'))
+    window.refresh_results()
+    text=window.detail.toPlainText()
+    assert all(value in text for value in ('UART J7','2001','Что проверить','контакт 2','плата → тестер','Получено: 0'))
+    window.save_report()
+    report=json.loads((window.last_report/'report.json').read_text(encoding='utf-8'))
+    assert report['diagnostics']['uart.j7.rx']['node'].startswith('UART J7')
+    assert 'контакт 2' in (window.last_report/'report.html').read_text(encoding='utf-8')
+
+
+def test_usb_read_failure_saves_interruption_and_can_reconnect(window,monkeypatch):
+    identify(window)
+    class Port:
+        def close(self): pass
+        def write(self,data): return len(data)
+    window.transport.port=Port()
+    window.run_in_progress=True
+    window.cycle.send=lambda *a,**k:12
+    window.cycle.start(['uart.j7.rx'])
+    monkeypatch.setattr(window.transport,'poll',lambda:(_ for _ in ()).throw(OSError('USB removed')))
+    window.poll()
+    assert not window.cycle.busy and window.transport.port is None
+    assert window.last_report and not window.start_button.isEnabled()
+    assert window.session.results['uart.j7.rx'].state=='cancelled'
+    assert window.session.results['uart.j7.rx'].code==1010
+    identify(window)
+    assert window.start_button.isEnabled()
+
+
+def test_dut_reset_keeps_the_device_error_code_in_interrupted_report(window):
+    import json
+    identify(window); window.run_in_progress=True
+    window.cycle.send=lambda *a,**k:9
+    window.cycle.start(['uart.j7.rx'])
+    window.on_frame(Frame(3,2,0,{'event':'dut_link','connected':False,'code':1004}))
+    report=json.loads((window.last_report/'report.json').read_text(encoding='utf-8'))
+    assert report['results']['uart.j7.rx']['code']==1004
+    assert report['results']['uart.j7.rx']['stage']=='control_link'
+    assert not window.session.dut and not window.start_button.isEnabled()

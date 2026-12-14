@@ -1,7 +1,7 @@
 {
   "schema": 3,
-  "bundle_version": "0.3.5",
-  "application_version": "0.3.5",
+  "bundle_version": "0.3.6",
+  "application_version": "0.3.6",
   "firmware_version": "0.3.4",
   "tester_firmware_version": "0.3.5",
   "protocol": 3,

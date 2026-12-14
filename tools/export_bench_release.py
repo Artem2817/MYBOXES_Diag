@@ -9,7 +9,8 @@ import zipfile
 from bench_sources import pc_source_hash
 from build_dut import ROOT, PROFILES, source_hash, VERSION as DUT_VERSION
 
-VERSION='0.3.5'
+VERSION='0.3.6'
+TESTER_VERSION='0.3.5'
 REPOSITORY='Artem2817/MYBOXES_Diag'
 BASE=f'https://github.com/{REPOSITORY}/releases/download/v{VERSION}/'
 
@@ -50,7 +51,7 @@ def main():
             raise ValueError('Validated image required: '+key)
         if key.startswith('dut') and manifest['source_sha256']!=source_hash(profile): raise ValueError('DUT sources changed')
         if key=='tester':
-            if manifest['version']!=VERSION: raise ValueError('Matching tester version required')
+            if manifest['version']!=TESTER_VERSION: raise ValueError('Compatible tester version required')
             digest=hashlib.sha256()
             for p in sorted([*(ROOT/'firmware/bench_tester').iterdir(),*(ROOT/'firmware/bench_shared').iterdir()],key=lambda p:p.relative_to(ROOT).as_posix()):
                 if p.is_file(): digest.update(p.name.encode()+b'\0'+p.read_bytes())
@@ -80,7 +81,7 @@ def main():
         copy(source,kit/name)
     copy(ROOT/f'docs/BENCH-RELEASE-{VERSION}.ru.md',kit/'START.ru.md')
     copy(ROOT/f'docs/BENCH-RELEASE-{VERSION}.ru.md',output/'START.ru.md')
-    for name in ('BENCH-CONNECTIONS.ru.md','BENCH-PROTOCOL.ru.md','BENCH-DUT-0.3.4.ru.md',f'BENCH-RELEASE-{VERSION}.ru.md'):
+    for name in ('BENCH-CONNECTIONS.ru.md','BENCH-PROTOCOL.ru.md','BENCH-DUT-0.3.4.ru.md','BENCH-FIRST-RUN.ru.md',f'BENCH-RELEASE-{VERSION}.ru.md'):
         copy(ROOT/'docs'/name,kit/name)
     copy(ROOT/f'examples/bench-{VERSION}-tests.xml',kit/'software-tests.xml')
     records={p.relative_to(kit).as_posix():sha(p) for p in kit.rglob('*') if p.is_file()}

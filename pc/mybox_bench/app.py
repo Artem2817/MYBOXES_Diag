@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLa
 
 from . import VERSION
 from .catalog import PROFILES
+from .diagnosis import error_catalog, explain, recovery_text
+from .readiness import TESTER_VERSION, DUT_VERSION, tester_problem, dut_problem, start_problem
 from .session import Cycle, LABELS, Session
 from .transport import Transport, ports
 
@@ -121,11 +123,7 @@ class Window(QMainWindow):
         self.timer.start(25)
 
     def load_errors(self):
-        base = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[2]))
-        path = base / 'config/bench/error-catalog.ru.json'
-        if not path.exists():
-            return {}
-        return {int(x['code']): x for x in json.loads(path.read_text(encoding='utf-8'))['codes']}
+        return error_catalog()
 
     def build_ui(self):
         root = QWidget()
@@ -163,10 +161,14 @@ class Window(QMainWindow):
             self.profile_box.addItem(name, key)
         self.profile_box.setCurrentIndex(1)
         self.profile_box.currentIndexChanged.connect(self.profile_changed)
-        tools.addWidget(QLabel('Проверяемая плата:'))
+        tools.addWidget(QLabel('1. Плата:'))
         tools.addWidget(self.profile_box)
+        self.mode_box = QComboBox()
+        self.mode_box.addItem('Полный прогон', 'full')
+        self.mode_box.addItem('Выбранная проверка', 'selected')
+        self.mode_box.currentIndexChanged.connect(self.mode_changed)
         tools.addStretch()
-        self.start_button = QPushButton('Проверить')
+        self.start_button = QPushButton('Начать проверку')
         self.start_button.setObjectName('primary')
         self.start_button.clicked.connect(self.start)
         tools.addWidget(self.start_button)
@@ -174,13 +176,20 @@ class Window(QMainWindow):
         self.stop_button.setObjectName('stop')
         self.stop_button.clicked.connect(lambda: self.cycle.stop())
         tools.addWidget(self.stop_button)
-        self.repeat_button = QPushButton('Повторить шаг')
+        self.repeat_button = QPushButton('Повторить выбранную проверку')
         self.repeat_button.clicked.connect(self.repeat)
-        tools.addWidget(self.repeat_button)
         report = QPushButton('Сохранить отчёт')
         report.clicked.connect(self.save_report)
         tools.addWidget(report)
         layout.addLayout(tools)
+        ready_row = QHBoxLayout()
+        self.readiness_label = QLabel()
+        self.readiness_label.setWordWrap(True)
+        ready_row.addWidget(self.readiness_label, 1)
+        self.prepare_button = QPushButton('Подготовка и подключение')
+        self.prepare_button.clicked.connect(lambda: self.tabs.setCurrentWidget(self.instructions))
+        ready_row.addWidget(self.prepare_button)
+        layout.addLayout(ready_row)
         self.run_label = QLabel('Подключите V2-тестер по USB и подайте питание проверяемой плате.')
         self.run_label.setWordWrap(True)
         layout.addWidget(self.run_label)
@@ -192,6 +201,8 @@ class Window(QMainWindow):
         tests_page = QWidget()
         tests_layout = QVBoxLayout(tests_page)
         filter_row = QHBoxLayout()
+        filter_row.addWidget(QLabel('Объём:'))
+        filter_row.addWidget(self.mode_box)
         filter_row.addWidget(QLabel('Показать:'))
         self.result_filter = QComboBox()
         for title, key in [('Все проверки', 'all'), ('Ошибки и нет условий', 'problems'), ('Нужны действия', 'actions')]:
@@ -218,12 +229,18 @@ class Window(QMainWindow):
         self.table.setColumnWidth(1, 190)
         self.table.setColumnWidth(2, 65)
         self.table.itemSelectionChanged.connect(self.select_test)
+        self.table.itemSelectionChanged.connect(self.update_readiness)
         split.addWidget(self.table)
         self.detail = QPlainTextEdit()
         self.detail.setReadOnly(True)
         self.detail.setPlainText('Выберите проверку, чтобы увидеть результат, код ошибки и измерения.')
         self.detail.setMinimumWidth(260)
-        split.addWidget(self.detail)
+        detail_page = QWidget()
+        detail_layout = QVBoxLayout(detail_page)
+        detail_layout.setContentsMargins(0, 0, 0, 0)
+        detail_layout.addWidget(self.detail, 1)
+        detail_layout.addWidget(self.repeat_button)
+        split.addWidget(detail_page)
         split.setSizes([880, 360])
         tests_layout.addWidget(split, 1)
         self.action_panel = QFrame()
@@ -278,7 +295,8 @@ class Window(QMainWindow):
         self.tabs.addTab(data_page, 'Датчики и ADC')
         self.instructions = QPlainTextEdit()
         self.instructions.setReadOnly(True)
-        self.tabs.addTab(self.instructions, 'Подключение')
+        self.tabs.addTab(self.instructions, 'Подготовка')
+        self.tabs.setCurrentWidget(self.instructions)
         self.journal = QPlainTextEdit()
         self.journal.setReadOnly(True)
         self.journal.setMaximumBlockCount(2000)
@@ -288,6 +306,39 @@ class Window(QMainWindow):
         self.footer.setObjectName('muted')
         layout.addWidget(self.footer)
         self.refresh_results()
+
+    def selected_id(self):
+        row = self.table.currentRow()
+        return self.session.tests[row].id if 0 <= row < len(self.session.tests) else None
+
+    def mode_changed(self):
+        if hasattr(self, 'tabs') and self.mode_box.currentData() == 'selected':
+            self.tabs.setCurrentIndex(0)
+        self.update_readiness()
+
+    def launch_problem(self, test_id=None):
+        if test_id and self.session.by_id[test_id].method == 'unavailable':
+            return 'Этот режим пока недоступен. Выберите другую проверку.'
+        return start_problem(self.session, test_id)
+
+    def update_readiness(self):
+        if not hasattr(self, 'readiness_label') or not hasattr(self, 'table'):
+            return
+        selected = self.selected_id()
+        individual = self.mode_box.currentData() == 'selected'
+        problem = self.launch_problem(selected if individual else None)
+        if individual and not selected:
+            problem = 'Выберите строку на вкладке «Проверки».'
+        text = 'Идёт проверка — подготовку и профиль можно менять после остановки.' if self.cycle.busy else (
+            'Не готово: ' + (self.dut_notice if not self.session.dut and self.session.tester and self.dut_notice else problem)
+            if problem else 'Готово: ' + (self.session.by_id[selected].title if individual else PROFILES[self.session.profile] + ', полный прогон') + '. Можно запускать.')
+        self.readiness_label.setText(text)
+        self.start_button.setEnabled(not self.cycle.busy and not problem)
+        self.start_button.setToolTip(problem or 'Запустить выбранный объём проверки')
+        retry_problem = self.launch_problem(selected) if selected else 'Выберите строку проверки.'
+        self.repeat_button.setEnabled(not self.cycle.busy and not retry_problem)
+        self.repeat_button.setToolTip(retry_problem or explain(self.session.by_id[selected], self.session.results[selected], self.session.profile)['retry'])
+        self.mode_box.setEnabled(not self.cycle.busy)
 
     def refresh_ports(self):
         current = self.port_box.currentData() or self.port_box.currentText().split(' · ')[0]
@@ -349,9 +400,9 @@ class Window(QMainWindow):
         self.connection_label.setText('Ожидание ответа V2-тестера…')
         self.send('info')
 
-    def disconnect(self, reason='Тестер отключён'):
+    def disconnect(self, reason='Тестер отключён', *, code=0):
         if self.cycle.busy:
-            self.cycle.stop(reason)
+            self.cycle.stop(reason, code=code, stage='pc_usb' if code in (1010,1011) else '')
         if self.transport.port:
             self.send('stop')
         self.transport.close()
@@ -370,17 +421,19 @@ class Window(QMainWindow):
     def on_frame(self, frame):
         body = frame.body
         if self.session.tester and self.tester_uptime is not None and ((frame.uptime_ms-self.tester_uptime) & 0xffffffff) > 0x80000000:
-            self.disconnect('Тестер перезапустился. Подключитесь заново и повторите проверку.')
+            self.disconnect('Тестер перезапустился. Подключитесь заново и повторите проверку.', code=1011)
             return
         self.tester_uptime = frame.uptime_ms
         if frame.kind == 2 and body.get('role') == 'tester':
             if body.get('protocol') != 3 or body.get('profile') != 'v2_tester' or not isinstance(body.get('uid'), str) or not body['uid']:
-                self.disconnect('Нужна новая прошивка V2-тестера с протоколом MBX3.')
+                self.disconnect('Нужна новая прошивка V2-тестера с протоколом MBX3.', code=1007)
                 return
             if self.session.tester and body['uid'] != self.session.tester['uid']:
-                self.disconnect('Подключён другой тестер. Подключитесь заново.')
+                self.disconnect('Подключён другой тестер. Подключитесь заново.', code=1011)
                 return
             self.session.tester = dict(body)
+            if tester_problem(body) and self.cycle.busy:
+                self.cycle.stop(tester_problem(body), code=1007, stage='identity')
             self.log('Подключён V2-тестер ' + str(body.get('uid', '')))
         if body.get('event') == 'dut_info':
             info = body.get('info', {})
@@ -392,23 +445,28 @@ class Window(QMainWindow):
                 self.plot.points.clear()
                 self.last_sensor_counts.clear()
             if old_uid and old_uid != info.get('uid') and self.cycle.busy:
-                self.cycle.stop('Проверяемая плата заменена')
+                self.cycle.stop('Проверяемая плата заменена', code=1008, stage='identity')
             try:
                 self.session.set_dut(info)
                 self.dut_notice = ''
+                problem = dut_problem(info, self.session.profile)
+                if problem and self.cycle.busy:
+                    self.cycle.stop(problem, code=1007, stage='identity')
             except ValueError as error:
                 if self.cycle.busy:
-                    self.cycle.stop(str(error))
+                    self.cycle.stop(str(error), code=1001, stage='identity')
                 self.session.dut = None
                 self.session.telemetry.clear()
-                self.dut_notice = str(error) + '. Выберите ревизию, соответствующую загруженному DUT HEX.'
+                self.dut_notice = dut_problem(info, self.session.profile) or str(error)
                 self.log(self.dut_notice)
         if (body.get('event') == 'dut_link' and body.get('connected') is False) or (body.get('event') == 'link' and body.get('dut_connected') is False and self.session.dut):
+            code = body.get('code') if type(body.get('code')) is int and body['code'] in (1004,1005,1008) else 1005
+            reason = self.errors.get(code, {}).get('message_ru', 'Потеря связи с проверяемой платой')
             if self.cycle.busy:
-                self.cycle.stop('Потеря связи с проверяемой платой')
+                self.cycle.stop(reason, code=code, stage='control_link')
             self.session.dut = None
             self.session.telemetry.clear()
-            self.dut_notice = 'Потеря связи с платой. Проверьте её питание, общий GND и перекрёстные TX/RX J14/J13.'
+            self.dut_notice = f'Код {code}: {reason}. Проверьте питание, общий GND и перекрёстные TX/RX J14/J13.'
             self.plot.points.clear()
             self.last_sensor_counts.clear()
         if frame.kind == 4 and body.get('source') == 'dut' and body.get('dut_uid') == (self.session.dut or {}).get('uid'):
@@ -426,7 +484,7 @@ class Window(QMainWindow):
         now = time.monotonic()
         if self.transport.port:
             if self.link_error:
-                self.disconnect('Ошибка передачи: ' + self.link_error)
+                self.disconnect('Ошибка передачи: ' + self.link_error, code=1010)
                 return
             try:
                 for frame in self.transport.poll():
@@ -434,7 +492,7 @@ class Window(QMainWindow):
                     if not self.transport.port:
                         return
             except (OSError, ValueError) as error:
-                self.disconnect('Связь прервана: ' + str(error))
+                self.disconnect('Связь прервана: ' + str(error), code=1010)
                 return
             if now - self.last_ping >= .3:
                 self.send('ping')
@@ -446,7 +504,7 @@ class Window(QMainWindow):
                 self.disconnect('На этом COM-порту не подтверждён V2-тестер MBX3. Выберите порт тестера и его новый HEX.')
                 return
             if now-self.transport.last_rx > 3:
-                self.disconnect('Нет ответа тестера. Проверьте COM-порт и новый HEX тестера MBX3.')
+                self.disconnect('Нет ответа тестера. Проверьте COM-порт и новый HEX тестера MBX3.', code=1010)
                 return
         self.cycle.tick()
         if now-self.last_ui >= .2:
@@ -455,9 +513,16 @@ class Window(QMainWindow):
             self.refresh_readings()
 
     def start(self):
-        if not self.session.tester or self.cycle.busy:
+        if self.cycle.busy:
             return
-        self.session.configure(self.session.profile)
+        selected = self.selected_id() if self.mode_box.currentData() == 'selected' else None
+        if (self.mode_box.currentData() == 'selected' and not selected) or self.launch_problem(selected):
+            self.update_readiness()
+            return
+        if selected:
+            self.begin_selected(selected)
+            return
+        self.session.configure(self.session.profile, keep_dut=True)
         self.plot.points.clear()
         self.last_sensor_counts.clear()
         self.focused_test = None
@@ -466,17 +531,14 @@ class Window(QMainWindow):
         self.cycle.start()
 
     def repeat(self):
-        row = self.table.currentRow()
-        if row >= 0 and self.session.tester and not self.cycle.busy:
-            test = self.session.tests[row]
-            if test.method == 'unavailable':
-                return
-            ids = [test.id]
-            if not self.session.dut and test.id not in ('tester.usb', 'dut.identity'):
-                ids.insert(0, 'dut.identity')
-            self.run_in_progress = True
-            self.focused_test = None
-            self.cycle.start(ids)
+        selected = self.selected_id()
+        if selected and not self.cycle.busy and not self.launch_problem(selected):
+            self.begin_selected(selected)
+
+    def begin_selected(self, selected):
+        self.run_in_progress = True
+        self.focused_test = None
+        self.cycle.start([selected])
 
     def select_test(self):
         row = self.table.currentRow()
@@ -485,24 +547,27 @@ class Window(QMainWindow):
         test = self.session.tests[row]
         result = self.session.results[test.id]
         code = self.errors.get(result.code, {})
-        text = f'{test.title}\n\n{LABELS[result.state]}\n{result.detail}'
+        text = f'{LABELS[result.state]}\n\n' + recovery_text(test, result, self.session.profile)
         if result.code:
             text += f"\n\nКод {result.code}: {code.get('message_ru', 'Неизвестный код устройства')}"
-            text += '\n\nЧто проверить: ' + self.recovery_hint(test.id, result.code)
         if result.expected is not None:
             text += '\n\nОжидалось: ' + str(result.expected)
         if result.actual is not None:
             text += '\nПолучено: ' + str(result.actual)
         if result.origin:
-            text += '\nИсточник: ' + result.origin
+            text += '\nИсточник: ' + {'tester':'тестер','dut':'проверяемая плата','pc':'программа ПК',
+                                       'operator':'оператор','catalog':'перечень проверок',
+                                       'operator_required':'ожидание оператора'}.get(result.origin,result.origin)
         if result.direction:
             text += '\nНаправление: ' + {'tester_to_dut':'тестер → плата','dut_to_tester':'плата → тестер','bidirectional':'оба направления'}.get(result.direction,result.direction)
         if result.stage:
             stages = {'usb_roundtrip':'обмен ПК с тестером','identity':'идентификация','prepare':'подготовка','uart_receive':'приём UART','peer_result':'ответ платы',
-                      'pwm_guard':'установление PWM','pwm_measure':'измерение PWM','can_echo':'ответ CAN','control_handoff':'переключение служебной связи'}
+                      'pwm_guard':'установление PWM','pwm_measure':'измерение PWM','can_echo':'ответ CAN','control_handoff':'переключение служебной связи',
+                      'control_link':'служебная связь с платой','pc_usb':'USB-связь ПК с тестером'}
             text += '\nЭтап: ' + stages.get(result.stage,result.stage)
         if result.evidence:
             text += '\n\nИзмерения и счётчики:\n' + json.dumps(result.evidence,ensure_ascii=False,indent=2)
+        text += '\n\nДля повторного запуска выбранного шага используйте кнопку под этой карточкой.'
         self.detail.setPlainText(text)
 
     def refresh_results(self):
@@ -528,11 +593,9 @@ class Window(QMainWindow):
         total = sum(test.method != 'unavailable' for test in self.session.tests)
         self.progress.setMaximum(total)
         self.progress.setValue(done)
-        self.start_button.setEnabled(bool(self.session.tester) and not self.cycle.busy)
         self.port_box.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         self.refresh_button.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         row = self.table.currentRow()
-        self.repeat_button.setEnabled(bool(self.session.tester) and not self.cycle.busy and row >= 0 and self.session.tests[row].method != 'unavailable')
         self.stop_button.setEnabled(self.cycle.busy)
         self.profile_box.setEnabled(not self.cycle.busy)
         manual_running = self.cycle.current and self.session.by_id[self.cycle.current].method == 'manual'
@@ -564,8 +627,9 @@ class Window(QMainWindow):
         elif done:
             self.run_label.setText('Проверка завершена. ' + ('Есть ошибки или невыполненные шаги — выберите строку для подробностей.' if failed or counts['blocked'] or counts['skipped'] or counts['cancelled'] else 'Результаты сохранены; недоступные режимы указаны отдельно.'))
         else:
-            self.run_label.setText('Выберите ревизию проверяемой платы и нажмите «Проверить».' if self.session.dut else 'Подключите тестер по USB, подайте питание платы и проверьте кабели J14/J13.')
+            self.run_label.setText('Проверьте готовность и нажмите «Начать проверку».' if self.session.dut else 'Подключите тестер по USB, подайте питание платы и проверьте кабели J14/J13.')
         self.update_instructions()
+        self.update_readiness()
         self.apply_filter()
         if self.run_in_progress and not self.cycle.busy:
             self.run_in_progress = False
@@ -626,23 +690,20 @@ class Window(QMainWindow):
             visible = key == 'all' or (key == 'problems' and state in ('failed','manual_failed','blocked','cancelled')) or (key == 'actions' and state in ('needs_action','running')) or self.cycle.current == test.id
             self.table.setRowHidden(row, not visible)
 
-    def recovery_hint(self, test, code):
-        if code == 1001: return 'Сверьте выбранную ревизию с DUT HEX проверяемой платы.'
-        if code in (1003,1004,1005,1008): return 'Питание платы, общий GND, TX/RX J14 и J13. При перезапуске повторите цикл.'
-        if test.startswith('uart.'): return 'Одноимённый разъём, TX→RX и RX→TX; для RTS/CTS контакты 5↔4. J14 проверяется через исправный резервный J13.'
-        if test.startswith('i2c.'): return 'Оставьте только одну пару SCL/SDA указанного разъёма. SCL→SCL, SDA→SDA, общий GND.'
-        if test.startswith('can.'): return 'CANH→CANH, CANL→CANL, общий GND и терминаторы на двух концах. CAN1 и CAN2 не объединять.'
-        if test.startswith('pwm.'): return 'Номер PWM, земля J8; у V1 контакты PWM сдвинуты относительно тестера. См. вкладку «Подключение».'
-        if test.startswith('sd.'): return 'Наличие и контакт SD-карты, файловую систему и свободное место. После исправления повторите шаг.'
-        if test.startswith('heater.'): return 'Питание, свежую температуру IMU и установку резисторов нагрева. Ток измеряется без USB проверяемой платы.'
-        if test.startswith(('imu.','baro.')): return 'Питание датчика, пайку и его поток измерений. Ошибка обмена сама по себе не доказывает неисправность микросхемы.'
-        return 'Подключение узла и условия шага. Исправьте причину и нажмите «Повторить шаг».'
-
     def update_instructions(self):
         profile = self.session.profile
-        if getattr(self, '_instruction_profile', None) == profile: return
-        self._instruction_profile = profile
-        lines = ['ПОДКЛЮЧЕНИЕ: '+PROFILES[profile]+' к V2-тестеру', '',
+        setup_key = (profile, json.dumps(self.session.tester, sort_keys=True), json.dumps(self.session.dut, sort_keys=True), self.dut_notice)
+        if getattr(self, '_instruction_profile', None) == setup_key: return
+        self._instruction_profile = setup_key
+        lines = ['ПОДГОТОВКА: '+PROFILES[profile]+' и V2-тестер', '',
+                 '1. ПЛАТА: выберите её ревизию в верхней строке.',
+                 '2. ПОДКЛЮЧЕНИЕ: соедините кабели по таблице ниже, подайте питание, выберите COM тестера и нажмите «Подключить».',
+                 f'3. СОВМЕСТИМОСТЬ: проверенный тестер {TESTER_VERSION}, DUT {DUT_VERSION}, обе прошивки MBX3.',
+                 'Тестер: ' + (tester_problem(self.session.tester) or 'совместим, UID ' + self.session.tester['uid']),
+                 'Плата: ' + (self.dut_notice or dut_problem(self.session.dut, profile) or 'совместима, UID ' + self.session.dut['uid']),
+                 '4. ЗАПУСК: дождитесь «Готово», выберите полный прогон или отдельную строку на вкладке «Проверки».',
+                 'Кнопка запуска не активирует выходы, пока не подтверждены необходимые устройства и версии.', '',
+                 'ПОДКЛЮЧЕНИЕ: '+PROFILES[profile]+' к V2-тестеру', '',
                  'Тестер → ПК по USB. Проверяемая плата → внешний источник. GND общий. Плюсовые выходы двух плат не соединять.',
                  'UART J13/J7/J4/J11/J14: 2↔3, 3↔2. J13/J7 дополнительно RTS/CTS: 5↔4, 4↔5.',
                  'GND: J13/6, J7/6, J4/10, J11/6, J14/4. Контакт 1 (+5_PERIPH) межплатных жгутов свободен.',
@@ -659,7 +720,7 @@ class Window(QMainWindow):
                   'Питание платы: J1/6 +5 В, J1/1–2 GND. J1/5 на V1 +5 В, на V2/Vib отдельная линия +12 В.',
                   'При измерении тока нагрева USB проверяемой платы отключён.',
                   'SWD J18: 1 VREF, 2 SWCLK, 3 SWDIO, 4 GND. USB/SWD проверяются отдельным прибором/кабелем.',
-                  '', 'ЗАПУСК: выбрать COM тестера → «Подключить» → выбрать ревизию → «Проверить». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
+                  '', 'ЗАПУСК: выбрать ревизию и COM тестера → «Подключить» → дождаться «Готово» → «Начать проверку». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
                   'Режимы SBUS и DShot в этом выпуске недоступны. Автоматической прошивки плат нет.']
         self.instructions.setPlainText('\n'.join(lines))
 

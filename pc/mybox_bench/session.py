@@ -9,6 +9,7 @@ import uuid
 
 from . import VERSION
 from .catalog import tests_for
+from .diagnosis import explain, recovery_text
 
 TERMINAL = {'passed', 'failed', 'blocked', 'not_tested', 'skipped', 'manual_passed', 'manual_failed', 'unavailable', 'cancelled'}
 LABELS = {'not_tested': 'Не проверено', 'running': 'Проверяется', 'passed': 'Проверено',
@@ -131,6 +132,8 @@ class Session:
         return {'schema': 1, 'version': VERSION, 'scope': self.scope, 'session_id': self.session_id,
                 'created': self.created, 'profile': self.profile, 'tester': self.tester, 'dut': self.dut,
                 'results': {k: asdict(v) for k, v in self.results.items()}, 'summary': self.totals(),
+                'diagnostics': {test.id: explain(test, self.results[test.id], self.profile) for test in self.tests
+                                if self.results[test.id].state in ('failed', 'manual_failed', 'blocked', 'cancelled')},
                 'telemetry': {k: v['body'] for k, v in self.telemetry.items()}, 'events': self.events,
                 'adc_scope': 'live_voltage_only_no_automatic_verdict'}
 
@@ -143,11 +146,11 @@ class Session:
         for test in self.tests:
             r = self.results[test.id]
             rows.append('<tr>' + ''.join('<td>' + escape(str(x)) + '</td>' for x in
-                        (test.title, LABELS[r.state], r.code or '—', r.detail, r.expected, r.actual, r.origin,
+                        (test.title, LABELS[r.state], r.code or '—', recovery_text(test, r, self.profile), r.expected, r.actual, r.origin,
                          r.stage, r.direction, json.dumps(r.evidence, ensure_ascii=False))) + '</tr>')
         title = 'MYBOX DIAG · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
         html = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>' + escape(title) + '</title>'
-        html += '<style>body{font:15px system-ui;margin:32px;color:#17202b}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left}th{background:#e9eef4}</style>'
+        html += '<style>body{font:15px system-ui;margin:32px;color:#17202b}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left;white-space:pre-wrap}th{background:#e9eef4}</style>'
         html += '<h1>' + escape(title) + '</h1><p>Область: ' + escape(self.scope) + '. ADC — только показания напряжений.</p>'
         counts = self.totals()
         html += '<p>Проверено: %s; подтверждено оператором: %s; ошибок: %s; нет условий: %s; пропущено: %s; недоступно: %s.</p>' % (counts['passed'], counts['manual_passed'], counts['failed']+counts['manual_failed'], counts['blocked'], counts['skipped'], counts['unavailable'])
@@ -307,10 +310,10 @@ class Cycle:
                                     'Окно ручной проверки истекло; повторите шаг' if self.awaiting_confirmation else 'Истёк срок проверки; результат не получен')
             self._next()
 
-    def stop(self, detail='Остановлено оператором'):
+    def stop(self, detail='Остановлено оператором', *, code=0, stage=''):
         self.send('stop')
         if self.current:
-            self.session.set_result(self.current, 'cancelled', detail=detail)
+            self.session.set_result(self.current, 'cancelled', code=code, detail=detail, origin='pc', stage=stage)
         self.queue = []
         self.current = None
         self.pending_id = None

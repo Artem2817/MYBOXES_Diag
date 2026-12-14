@@ -21,10 +21,10 @@ def tests_for(profile):
     tests = [Test('tester.usb', 'Связь ПК с тестером', 'Стенд', needs_dut=False),
              Test('dut.identity', 'Идентификация проверяемой платы', 'Стенд')]
     for port, title in [('j13', 'TELEM1'), ('j7', 'TELEM2'), ('j4', 'GPS1'), ('j11', 'GPS2'), ('j14', 'AUX')]:
-        tests += [Test(f'uart.{port}.tx', f'{title}: тестер → плата', 'UART'),
-                  Test(f'uart.{port}.rx', f'{title}: плата → тестер', 'UART')]
+        tests += [Test(f'uart.{port}.tx', f'{title} {port.upper()}: тестер → плата', 'UART'),
+                  Test(f'uart.{port}.rx', f'{title} {port.upper()}: плата → тестер', 'UART')]
         if port in ('j13', 'j7'):
-            tests.append(Test(f'uart.{port}.flow', f'{title}: RTS/CTS', 'UART'))
+            tests.append(Test(f'uart.{port}.flow', f'{title} {port.upper()}: RTS/CTS', 'UART'))
     tests += [Test(f'can.{n}', f'CAN{n}: двусторонний обмен', 'CAN') for n in (1, 2)]
     tests += [Test(f'pwm.{n}', f'PWM{n}: импульсы и период', 'Выходы') for n in range(1, 14)]
     if profile == 'v1':
