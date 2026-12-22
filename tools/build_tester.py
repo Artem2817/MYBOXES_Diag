@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = 'd730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD = 'MBX_V2_Test'
-VERSION = '0.3.5'
+VERSION = '0.3.6'
 
 
 def main():
@@ -72,7 +72,7 @@ def main():
     merge(boot_hex, output/f'{stem}.hex', output/f'{stem}-with-bootloader.hex')
     files = sorted(output.glob(stem+'*'))
     manifest = {'version': VERSION, 'role': 'tester', 'profile': 'v2_tester', 'protocol': 3,
-                'platform_commit': head, 'build_id': build_id, 'board_id': 1479, 'hardware_tested': False,
+                'platform_commit': head, 'build_id': build_id, 'board_id': 1479, 'hardware_tested': False, 'attempt_sync': True,
                 'dut_images_built': False, 'application_address': '0x08020000',
                 'files': [{'name': p.name, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}
     (output/'tester-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')

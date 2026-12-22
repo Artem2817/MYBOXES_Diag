@@ -320,7 +320,11 @@ void DutHardware::poll() {
     if(feedback.count && feedback.last_ms!=thermal_ms) { thermal_c=feedback.temperature; thermal_ms=feedback.last_ms; }
     if(hal.rcin->new_input()) { rc_channels=hal.rcin->num_channels(); for(unsigned i=0;i<8;i++) rc[i]=hal.rcin->read(i); rc_frames++; rc_last_ms=now; }
     if(now-adc_poll>=100) {
-        adc_poll=now; for(unsigned i=0;i<4;i++) adc[i]=analog[i]?analog[i]->voltage_latest():NAN;
+        adc_poll=now;
+        for(unsigned i=0;i<4;i++) {
+            adc[i]=analog[i]?analog[i]->voltage_latest():NAN;
+            adc_raw[i]=analog[i]?analog[i]->read_latest():NAN;
+        }
         adc_count++; adc_ms=now;
     }
     if(heating && now-heater_updated>=100) {
@@ -368,16 +372,24 @@ bool DutHardware::start_sd(uint32_t nonce) {
 }
 bool DutHardware::job_result(uint16_t &code,uint32_t &evidence) { if(!done || busy) return false; done=false; code=job_code; evidence=job_evidence; return true; }
 void DutHardware::cancel_job() { cancelled=true; done=false; }
-uint16_t DutHardware::i2c_exchange(bool gps2,uint32_t nonce) {
+uint16_t DutHardware::i2c_exchange(bool gps2,uint32_t nonce,I2cTrace &trace) {
     if(profile::V1) gps2=false;
     const unsigned i=gps2?1:0;
-    if(gps2 ? (!palReadPad(GPIOD,12) || !palReadPad(GPIOB,9)) : (!palReadPad(GPIOB,10) || !palReadPad(GPIOB,11))) return 2202;
+    trace.scl=gps2 ? palReadPad(GPIOD,12) : palReadPad(GPIOB,10);
+    trace.sda=gps2 ? palReadPad(GPIOB,9) : palReadPad(GPIOB,11);
+    if(!trace.scl || !trace.sda) return 2202;
     if(!external[i]) { external[i]=hal.i2c_mgr->get_device_ptr(gps2?2:1,0x42,100000,false,4); if(external[i]) external[i]->set_retries(0); }
     uint8_t bytes[8]{};
+    trace.stage="read_header";
     if(!i2c_read(external[i],0,bytes,8)) return 2201;
+    trace.stage="check_header";
     if(bytes[0]!=0xa5 || bytes[1]!=3 || bench::get32(bytes+4)!=nonce) return 2203;
     uint8_t tx[5]={16}; bench::put32(tx+1,nonce);
-    if(!i2c_write(external[i],tx,sizeof(tx)) || !i2c_read(external[i],16,bytes,4)) return 2201;
+    trace.stage="write_nonce";
+    if(!i2c_write(external[i],tx,sizeof(tx))) return 2201;
+    trace.stage="read_back_nonce";
+    if(!i2c_read(external[i],16,bytes,4)) return 2201;
+    trace.stage="check_readback";
     return bench::get32(bytes)==nonce?0:2203;
 }
 bool DutHardware::can_prepare(uint8_t channel,uint32_t baud) {

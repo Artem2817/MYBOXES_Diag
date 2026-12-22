@@ -1,7 +1,7 @@
 """Explicit coverage: unavailable and manual steps remain visible."""
 from dataclasses import dataclass
 
-from .labels import can_label, direction_label, i2c_label, uart_label
+from .labels import MINI12_I2C4_SCL, can_label, direction_label, i2c_label, uart_label
 
 PROFILES = {'v1': 'MYBOX V1', 'v2': 'MYBOX V2', 'v2_vib': 'MYBOX V2 Vib'}
 
@@ -38,8 +38,13 @@ def tests_for(profile):
               Test('rcin.loss', 'RCIN: потеря сигнала', 'RCIN')]
     for port in ('j5', 'j4', 'j11'):
         title = i2c_label(port)
-        tests.append(Test(f'i2c.{port}', title, 'I²C', 'prepare',
-                          prompt=f'{title}. Подключите только эту пару SCL/SDA. Остальные внешние пары I²C отключите. UART и GND можно оставить.'))
+        if profile == 'v2' and port == 'j11':
+            prompt = f'{title}. {MINI12_I2C4_SCL} I²C2 может оставаться подключённой.'
+        elif profile == 'v2':
+            prompt = f'{title}. Для проверки только этой ветви изолируйте второй вывод I²C2. Остальные шины можно оставить подключёнными.'
+        else:
+            prompt = f'{title}. Подключите только эту пару SCL/SDA. Остальные внешние пары I²C отключите. UART и GND можно оставить.'
+        tests.append(Test(f'i2c.{port}', title, 'I²C', 'prepare', prompt=prompt))
     for n in range(2 if profile == 'v2_vib' else 1):
         for kind, title in [('identity', 'ID и конфигурация'), ('stream', 'новые измерения'), ('selftest', 'встроенный self-test')]:
             tests.append(Test(f'imu.{n}.{kind}', f'IMU{n}: {title}', 'Датчики'))

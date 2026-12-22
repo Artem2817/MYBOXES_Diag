@@ -20,6 +20,9 @@ class Bench:
         self.parser=Parser()
         self.pads=[[False,False],[False,False]]
         self.disconnected=set()  # Host-only cable faults, never part of the application.
+        self.held=set()
+        self.buffered=[]
+        self.pc('info')
 
     def command(self,side,command):
         child=self.children[side]
@@ -42,6 +45,9 @@ class Bench:
                         continue
                     # Physical J13/J7 connect to opposite HAL indices on V1.
                     wired={'1':'2','2':'1'}.get(port,port) if self.profile=='v1' else port
+                    if (side, port) in self.held:
+                        self.buffered.append((1-side, wired, hex_data))
+                        continue
                     queue.append((1-side,self.command(1-side,f'rx {wired} {hex_data}')))
             levels=output['rts']
             if levels!=self.pads[side]:
@@ -50,10 +56,17 @@ class Bench:
         raise AssertionError('Agent exchange did not settle')
 
     def pc(self,op,**fields):
+        if op in ('info', 'run'):
+            fields['nonce'] = 7
         self.request+=1
         packet=encode({'id':self.request,'op':op,**fields},sequence=self.request,uptime_ms=self.now)
         self.route(0,self.command(0,'rx 0 '+packet.hex()))
         return self.request
+
+    def replay_run(self, request, test):
+        packet = encode({'id': request, 'op': 'run', 'nonce': 7, 'test': test, 'profile': self.profile},
+                        sequence=request, uptime_ms=self.now)
+        self.route(0, self.command(0, 'rx 0 '+packet.hex()))
 
     def tick(self):
         self.now+=20
@@ -62,11 +75,20 @@ class Bench:
 
     def run(self,test):
         request=self.pc('run',test=test,profile=self.profile)
+        return self.result(request)
+
+    def result(self,request):
         for _ in range(500):
             found=[f.body for f in self.frames if f.body.get('event')=='result' and f.body.get('request_id')==request]
             if found: return found[-1]
             self.tick()
-        raise AssertionError('No result for '+test)
+        raise AssertionError(f'No result for request {request}')
+
+    def release(self):
+        queued, self.buffered = self.buffered, []
+        self.held.clear()
+        for side, port, data in queued:
+            self.route(side, self.command(side, f'rx {port} {data}'))
 
     def close(self):
         for child in self.children:
@@ -88,6 +110,111 @@ def test_uart_roundtrip_handoff_and_manual_observation(tester_binary,dut_binary)
         assert result['state']=='needs_action'
         bench.tick()
         bench.pc('manual',test='osd.video',answer='pass')
+    finally:
+        bench.close()
+
+
+def test_uart_rx_retains_data_arriving_before_service_ack(tester_binary, dut_binary):
+    bench = Bench(tester_binary, dut_binary)
+    try:
+        bench.pc('discover', profile='v2')
+        bench.held.add((1, '5'))  # Delay the ACK on the service link, not the tested UART.
+        request = bench.pc('run', test='uart.j7.rx', profile='v2')
+        for _ in range(5):
+            bench.tick()
+        assert bench.buffered, 'Model did not hold the service reply'
+        bench.release()
+        result = bench.result(request)
+        assert result['state'] == 'passed' and result['evidence']['uart_bytes'] == 64, result
+    finally:
+        bench.close()
+
+
+def test_stop_during_unacknowledged_handoff_recovers_without_reboot(tester_binary, dut_binary):
+    bench = Bench(tester_binary, dut_binary)
+    try:
+        bench.pc('discover', profile='v2')
+        for test in ('uart.j13.tx', 'uart.j13.rx'):
+            assert bench.run(test)['state'] == 'passed'
+        bench.disconnected.add((1, '5'))
+        interrupted = bench.pc('run', test='uart.j14.tx', profile='v2')
+        bench.disconnected.clear()
+        bench.pc('stop')
+        assert bench.result(interrupted)['state'] == 'cancelled'
+        result = bench.run('uart.j7.tx')
+        assert result['state'] == 'passed', result
+    finally:
+        bench.close()
+
+
+@pytest.mark.parametrize('operator_stop', [True, False])
+def test_next_run_waits_for_dut_stop_ack_on_abort_and_completion(tester_binary, dut_binary, operator_stop):
+    bench = Bench(tester_binary, dut_binary)
+    try:
+        bench.pc('discover', profile='v2')
+        previous = bench.pc('run', test='uart.j7.rx', profile='v2')
+        bench.held.add((1, '5'))
+        if operator_stop:
+            stop_request = bench.pc('stop')
+            assert not any(f.kind == 2 and f.body.get('id') == stop_request for f in bench.frames)
+        assert bench.result(previous)['state'] == ('cancelled' if operator_stop else 'passed')
+        pending = bench.pc('run', test='uart.j11.tx', profile='v2')
+        assert not any(f.kind == 2 and f.body.get('id') == pending for f in bench.frames)
+        bench.release()
+        assert bench.result(pending)['state'] == 'passed'
+    finally:
+        bench.close()
+
+
+def test_missing_stop_ack_requires_a_new_confirmed_stop(tester_binary, dut_binary):
+    bench = Bench(tester_binary, dut_binary)
+    try:
+        bench.pc('discover', profile='v2')
+        previous = bench.pc('run', test='uart.j7.rx', profile='v2')
+        bench.disconnected.add((1, '5'))
+        bench.pc('stop')
+        assert bench.result(previous)['state'] == 'cancelled'
+        queued = bench.pc('run', test='uart.j11.tx', profile='v2')
+        for _ in range(110):
+            bench.tick()
+        assert any(f.kind == 2 and f.body.get('id') == queued and f.body.get('ok') is False for f in bench.frames)
+        bench.disconnected.clear()
+        bench.pc('discover', profile='v2')
+        premature = bench.pc('run', test='uart.j11.tx', profile='v2')
+        assert any(f.kind == 2 and f.body.get('id') == premature and f.body.get('ok') is False for f in bench.frames)
+        stopped = bench.pc('stop')
+        assert any(f.kind == 2 and f.body.get('id') == stopped and f.body.get('ok') is True for f in bench.frames)
+        assert bench.run('uart.j11.tx')['state'] == 'passed'
+    finally:
+        bench.close()
+
+
+def test_same_uart_after_other_run_abort_and_stale_reply(tester_binary, dut_binary):
+    bench = Bench(tester_binary, dut_binary)
+    try:
+        bench.pc('discover', profile='v2')
+        test = 'uart.j7.rx'
+        first = bench.run(test)
+        assert first['state'] == 'passed'
+        assert bench.run('uart.j11.tx')['state'] == 'passed'
+        second = bench.run(test)
+        assert second['state'] == 'passed'
+        interrupted = bench.pc('run', test=test, profile='v2')
+        bench.pc('stop')
+        old = bench.result(interrupted)
+        assert old['state'] == 'cancelled'
+        previous_frames = len(bench.frames)
+        bench.replay_run(interrupted, test)
+        current = bench.pc('run', test=test, profile='v2')
+        dut_uid = next(frame.body['info']['uid'] for frame in bench.frames if frame.body.get('event') == 'dut_info')
+        stale = encode({'id': old['evidence']['nonce'], 'ok': False, 'uid': dut_uid, 'code': 1006},
+                       kind=2, sequence=3, uptime_ms=bench.now)
+        bench.route(0, bench.command(0, 'rx 5 ' + stale.hex()))
+        latest = bench.result(current)
+        repeat = bench.run(test)
+        assert latest['state'] == repeat['state'] == 'passed'
+        assert len({r['evidence']['nonce'] for r in (first, second, old, latest, repeat)}) == 5
+        assert not any(f.body.get('request_id') == interrupted for f in bench.frames[previous_frames:])
     finally:
         bench.close()
 

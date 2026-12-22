@@ -16,6 +16,7 @@ class Transport:
         self.parser = Parser()
         self.sequence = 0
         self.request = secrets.randbelow(0xfffffffe) + 1
+        self.session_nonce = secrets.randbelow(0xffffffff) + 1
         self.last_rx = 0
 
     def open(self, device):
@@ -42,6 +43,8 @@ class Transport:
             raise ConnectionError('Тестер не подключён')
         self.request = (self.request + 1) & 0xffffffff or 1
         body = {'id': self.request, 'op': op, **fields}
+        if op in ('info', 'run'):
+            body['nonce'] = self.session_nonce
         self.sequence = (self.sequence + 1) & 0xffffffff
         data = encode(body, sequence=self.sequence)
         if self.port.write(data) != len(data):

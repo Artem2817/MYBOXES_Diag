@@ -13,7 +13,7 @@ from intelhex import merge
 ROOT=Path(__file__).resolve().parents[1]
 PINNED='d730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD='MBX_V2_Dut'
-VERSION='0.3.4'
+VERSION='0.3.5'
 PROFILES={'v1':('MBX_V1_Dut','V1',1478,'MyboxH743_mini'),
           'v2':('MBX_V2_Dut','V2',1479,'MyboxH743_mini_v2'),
           'v2_vib':('MBX_V2Vib_Dut','V2-Vib',1480,'MyboxH743_mini_v2_vib')}
@@ -81,7 +81,8 @@ def main():
     merge(output/(stem+'-bootloader.hex'),output/(stem+'.hex'),output/(stem+'-with-bootloader.hex'))
     manifest={'version':VERSION,'role':'dut','profile':args.profile,'stem':stem,'protocol':3,'platform_commit':head,'build_id':build_id,
               'source_sha256':frozen_source_hash,'board_id':board_id,'hardware_tested':False,'dut_images_built':True,
-              'compatible_tester_protocol':3,'compatible_tester_version':'0.3.3','application_address':'0x08020000','vendor_commits':vendors,
+              'compatible_tester_protocol':3,'compatible_tester_version':'0.3.6','attempt_sync':True,
+              'application_address':'0x08020000','vendor_commits':vendors,
               'files':[{'name':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
                        for p in [output/(stem+s) for s in ('-bootloader.hex','-with-bootloader.hex','.bin','.elf','.hex')]]}
     (output/f'dut-{args.profile}-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

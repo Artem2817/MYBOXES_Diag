@@ -9,7 +9,7 @@ import time
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QFont, QFontDatabase
-from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
     QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget, QHeaderView, QProgressBar)
 
@@ -17,9 +17,9 @@ from . import VERSION
 from .board_view import BoardView
 from .catalog import PROFILES
 from .diagnosis import error_catalog, explain, handoff_block, recovery_text
-from .labels import RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
+from .labels import MINI12_I2C4_SCL, RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
 from .readiness import TESTER_VERSION, DUT_VERSION, tester_problem, dut_problem, start_problem
-from .session import Cycle, LABELS, Session
+from .session import Cycle, LABELS, Session, result_label
 from .transport import Transport, ports
 
 STYLE = '''
@@ -57,43 +57,69 @@ def setup_font(application):
                 return
 
 
+PLOT_GROUPS = {
+    'temperature': ('Температура, °C', ('IMU0', 'Барометр 0', 'IMU1', 'Барометр 1')),
+    'duty': ('Команда PA15, % скважности', ('Команда ключа',)),
+    'pressure': ('Давление барометра, Па', ('Барометр 0', 'Барометр 1')),
+    'accel': ('Ускорение IMU, м/с²', ('X', 'Y', 'Z')),
+    'gyro': ('Угловая скорость IMU, °/с', ('X', 'Y', 'Z')),
+}
+
+
+def finite_between(value, low, high):
+    return type(value) in (int, float) and math.isfinite(value) and low <= value <= high
+
+
 class Plot(QWidget):
     def __init__(self):
         super().__init__()
-        self.points = deque(maxlen=1200)
+        self.points = {}
         self.setMinimumHeight(170)
-        self.caption = 'Температура нагреваемой IMU, °C'
+        self.group = 'temperature'
+        self.window_s = 60
 
-    def add(self, value):
-        if isinstance(value, (int, float)) and math.isfinite(value):
-            self.points.append((time.monotonic(), float(value)))
-            self.update()
+    def add(self, group, label, value):
+        samples = self.points.setdefault((group, label), deque(maxlen=2000))
+        if value is not None or not samples or samples[-1][1] is not None:
+            samples.append((time.monotonic(), value))
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor('#15222e'))
         painter.setPen(QColor('#a7bbc9'))
-        painter.drawText(14, 25, self.caption)
-        if len(self.points) < 2:
-            painter.drawText(14, 60, 'Ожидание данных проверяемой платы')
-            return
+        caption, labels = PLOT_GROUPS[self.group]
+        painter.drawText(14, 21, caption)
         end = time.monotonic()
-        points = [(t, v) for t, v in self.points if end - t <= 60]
-        if not points:
+        traces = {label: [(t, v) for t, v in self.points.get((self.group, label), ()) if end - t <= self.window_s]
+                  for label in labels}
+        values = [v for trace in traces.values() for _, v in trace if v is not None]
+        if not values:
             painter.drawText(14, 60, 'Нет свежих данных')
             return
-        lo, hi = min(v for _, v in points), max(v for _, v in points)
-        lo, hi = lo - max(1, (hi-lo)*.1), hi + max(1, (hi-lo)*.1)
-        painter.drawText(12, 47, f'{hi:.1f}')
-        painter.drawText(12, self.height()-15, f'{lo:.1f}')
-        painter.setPen(QPen(QColor('#65dfc4'), 2))
-        last = None
-        for t, v in points:
-            pt = (55 + (t-(end-60))/60*(self.width()-72),
-                  self.height()-26-(v-lo)/(hi-lo)*(self.height()-80))
-            if last:
-                painter.drawLine(int(last[0]), int(last[1]), int(pt[0]), int(pt[1]))
-            last = pt
+        lo, hi = min(values), max(values)
+        margin = max(0.1, (hi-lo)*.1)
+        lo, hi = (0, 65) if self.group == 'duty' else (lo-margin, hi+margin)
+        painter.drawText(12, 62, f'{hi:.1f}')
+        painter.drawText(12, self.height()-29, f'{lo:.1f}')
+        painter.drawText(76, self.height()-9, f'−{self.window_s} с')
+        painter.drawText(self.width()-62, self.height()-9, 'Сейчас')
+        legend_x = 14
+        for label, color in zip(traces, ('#65dfc4', '#ffb86b', '#a8bbff', '#ed95d9')):
+            painter.setPen(QPen(QColor(color), 2))
+            painter.drawText(legend_x, 42, label)
+            legend_x += painter.fontMetrics().horizontalAdvance(label) + 22
+            last = None
+            for t, value in traces[label]:
+                if value is None:
+                    last = None
+                    continue
+                x = int(76 + (t-end+self.window_s)/self.window_s*(self.width()-93))
+                y = int(self.height()-28-(value-lo)/(hi-lo)*(self.height()-88))
+                if last and t-last[0] <= 1:
+                    painter.drawLine(last[1], last[2], x, y)
+                else:
+                    painter.drawPoint(x, y)
+                last = (t, x, y)
 
 
 class Window(QMainWindow):
@@ -277,11 +303,13 @@ class Window(QMainWindow):
         self.board_view = BoardView()
         self.board_view.setObjectName('boardView')
         self.board_view.test_selected.connect(self.select_board_test)
+        self.board_view.run_requested.connect(self.run_board_test)
         self.tabs.addTab(self.board_view, 'Схема')
         data_page = QWidget()
         data_layout = QVBoxLayout(data_page)
         adc_row = QHBoxLayout()
         self.adc_labels = {}
+        self.adc_raw_labels = {}
         for key, title in [('voltage', 'ADC напряжения'), ('current', 'ADC тока'), ('pressure', 'ADC давления'), ('rssi', 'ADC RSSI')]:
             card = QFrame()
             card.setObjectName('card')
@@ -290,9 +318,12 @@ class Window(QMainWindow):
             value = QLabel('— В')
             value.setObjectName('reading')
             box.addWidget(value)
-            box.addWidget(QLabel('Напряжение входа ADC'))
+            raw = QLabel('Вход ADC: —')
+            raw.setObjectName('muted')
+            box.addWidget(raw)
             adc_row.addWidget(card)
             self.adc_labels[key] = value
+            self.adc_raw_labels[key] = raw
         data_layout.addLayout(adc_row)
         self.sensor_table = QTableWidget(0, 3)
         self.sensor_table.setHorizontalHeaderLabels(['Узел', 'Измерения', 'Обновление'])
@@ -301,7 +332,26 @@ class Window(QMainWindow):
         self.sensor_table.verticalHeader().hide()
         data_layout.addWidget(self.sensor_table, 1)
         self.plot = Plot()
-        data_layout.addWidget(self.plot)
+        self.duty_plot = Plot()
+        self.duty_plot.group = 'duty'
+        plot_options = QHBoxLayout()
+        chart = QComboBox()
+        for key in ('temperature', 'pressure', 'accel', 'gyro'):
+            chart.addItem(PLOT_GROUPS[key][0], key)
+        chart.currentIndexChanged.connect(lambda _: self.set_chart(chart.currentData(), self.plot.window_s))
+        plot_options.addWidget(chart)
+        span = QComboBox()
+        for seconds in (15, 60, 180):
+            span.addItem(f'{seconds} с', seconds)
+        span.setCurrentIndex(1)
+        span.currentIndexChanged.connect(lambda _: self.set_chart(self.plot.group, span.currentData()))
+        plot_options.addWidget(span)
+        plot_options.addStretch()
+        data_layout.addLayout(plot_options)
+        charts = QHBoxLayout()
+        charts.addWidget(self.plot, 1)
+        charts.addWidget(self.duty_plot, 1)
+        data_layout.addLayout(charts)
         self.tabs.addTab(data_page, 'Датчики и ADC')
         self.instructions = QPlainTextEdit()
         self.instructions.setReadOnly(True)
@@ -321,8 +371,23 @@ class Window(QMainWindow):
         row = self.table.currentRow()
         return self.session.tests[row].id if 0 <= row < len(self.session.tests) else None
 
+    def set_chart(self, group, window_s):
+        self.plot.group = group
+        for chart in (self.plot, self.duty_plot):
+            chart.window_s = window_s
+            chart.update()
+
+    def clear_charts(self):
+        self.plot.points.clear()
+        self.duty_plot.points.clear()
+
     def update_board(self):
         self.board_view.update_state(self.session, self.cycle.current or '', self.selected_id() or '')
+        self.board_view.update_launch(self.launch_problem, self.cycle.busy)
+
+    def run_board_test(self, test_id):
+        if not self.cycle.busy and not self.launch_problem(test_id):
+            self.begin_selected(test_id)
 
     def open_check_on_board(self, row=None, column=0):
         # A check name opens its location. Other cells keep the details and retry accessible.
@@ -343,6 +408,8 @@ class Window(QMainWindow):
         self.update_readiness()
 
     def launch_problem(self, test_id=None):
+        if self.cycle.stop_problem:
+            return self.cycle.stop_problem
         if test_id and self.session.by_id[test_id].method == 'unavailable':
             return 'Этот режим пока недоступен. Выберите другую проверку.'
         return start_problem(self.session, test_id)
@@ -386,7 +453,7 @@ class Window(QMainWindow):
         self.session.dut = None
         self.session.configure(self.profile_box.currentData())
         self.cycle = Cycle(self.session, self.send, self.refresh_results)
-        self.plot.points.clear()
+        self.clear_charts()
         self.last_sensor_counts.clear()
         self.last_discover = 0
         self.dut_notice = ''
@@ -434,7 +501,7 @@ class Window(QMainWindow):
         self.transport.close()
         self.session.tester = self.session.dut = None
         self.session.telemetry.clear()
-        self.plot.points.clear()
+        self.clear_charts()
         self.plot.update()
         self.last_sensor_counts.clear()
         self.link_error = ''
@@ -466,9 +533,11 @@ class Window(QMainWindow):
             if not isinstance(info, dict):
                 self.log('Некорректная идентификация проверяемой платы')
                 return
+            if body.get('control_uart') in (1, 5):
+                info = {**info, 'control_uart': body['control_uart']}
             old_uid = (self.session.dut or {}).get('uid')
             if old_uid and old_uid != info.get('uid'):
-                self.plot.points.clear()
+                self.clear_charts()
                 self.last_sensor_counts.clear()
             if old_uid and old_uid != info.get('uid') and self.cycle.busy:
                 self.cycle.stop('Проверяемая плата заменена', code=1008, stage='identity')
@@ -493,7 +562,7 @@ class Window(QMainWindow):
             self.session.dut = None
             self.session.telemetry.clear()
             self.dut_notice = f'Код {code}: {reason}. Проверьте питание, общий GND и TX↔RX ({service_ports(self.session.profile)}).'
-            self.plot.points.clear()
+            self.clear_charts()
             self.last_sensor_counts.clear()
         if frame.kind == 4 and body.get('source') == 'dut' and body.get('dut_uid') == (self.session.dut or {}).get('uid'):
             self.session.sensor(body)
@@ -503,6 +572,8 @@ class Window(QMainWindow):
             self.log('Некорректный результат: ' + str(error))
         if body.get('event') == 'result':
             self.log(f"{body.get('test')}: {body.get('state')}, код {body.get('code', 0)} — {body.get('detail', '')}")
+        if body.get('event') in ('dut_link', 'control_handoff', 'dut_ready'):
+            self.session.log(body['event'], **{key: value for key, value in body.items() if key != 'event'})
         if body.get('role') == 'tester' or body.get('event') in ('dut_info', 'dut_link', 'result', 'error'):
             self.refresh_results()
 
@@ -548,13 +619,44 @@ class Window(QMainWindow):
         if selected:
             self.begin_selected(selected)
             return
+        setup = self.ask_setup()
+        if setup is None or self.launch_problem():
+            return
         self.session.configure(self.session.profile, keep_dut=True)
-        self.plot.points.clear()
+        self.session.setup = setup
+        self.session.log('operator_setup', **setup)
+        self.clear_charts()
         self.last_sensor_counts.clear()
         self.focused_test = None
         self.result_filter.setCurrentIndex(0)
         self.run_in_progress = True
         self.cycle.start()
+
+    def ask_setup(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Что подключено к стенду')
+        layout = QVBoxLayout(dialog)
+        prompt = QLabel('Отметьте то, что подключено сейчас.')
+        layout.addWidget(prompt)
+        entries = [('sd', 'microSD вставлена в проверяемую плату'),
+                   ('pwm', 'Гребёнки PWM соединены косой'),
+                   ('rcin', 'Кабель RCIN подключён')]
+        if self.session.profile == 'v2':
+            entries.append(('all_i2c', 'Подключены все внешние I²C, включая оба выхода общей шины I²C2'))
+            entries.append(('i2c4_scl_confirmed', 'На GPS2 I²C4 подтверждена подтяжка SCL на обеих платах'))
+        boxes = {}
+        for key, title in entries:
+            box = QCheckBox(title)
+            box.setChecked(key != 'i2c4_scl_confirmed' and self.session.setup.get(key) is True)
+            boxes[key] = box
+            layout.addWidget(box)
+        actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        actions.button(QDialogButtonBox.StandardButton.Ok).setText('Начать прогон')
+        actions.button(QDialogButtonBox.StandardButton.Cancel).setText('Отмена')
+        actions.accepted.connect(dialog.accept)
+        actions.rejected.connect(dialog.reject)
+        layout.addWidget(actions)
+        return {key: box.isChecked() for key, box in boxes.items()} if dialog.exec() == QDialog.DialogCode.Accepted else None
 
     def repeat(self):
         selected = self.selected_id()
@@ -574,7 +676,7 @@ class Window(QMainWindow):
             return
         test = self.session.tests[row]
         result = self.session.results[test.id]
-        text = f'{LABELS[result.state]}\n\n' + recovery_text(test, result, self.session.profile)
+        text = f'{result_label(result)}\n\n' + recovery_text(test, result, self.session.profile)
         if result.code:
             text += f'\n\nКод {result.code}'
         if result.expected is not None:
@@ -608,7 +710,7 @@ class Window(QMainWindow):
         for row, test in enumerate(self.session.tests):
             result = self.session.results[test.id]
             detail = handoff_block(test, result, self.session.profile) or result.detail
-            for col, value in enumerate([test.title, LABELS[result.state], str(result.code) if result.code else '—', detail]):
+            for col, value in enumerate([test.title, result_label(result), str(result.code) if result.code else '—', detail]):
                 item = self.table.item(row, col)
                 if item is None:
                     item = QTableWidgetItem()
@@ -616,7 +718,9 @@ class Window(QMainWindow):
                 if item.text() != value:
                     item.setText(value)
                 item.setToolTip(value)
-                item.setForeground(QColor(colors.get(result.state, '#9badbe')))
+                neutral = result.state == 'skipped' and any(result.evidence.get(key) for key in
+                                                            ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed'))
+                item.setForeground(QColor('#9badbe' if neutral else colors.get(result.state, '#9badbe')))
             done += result.state not in ('not_tested', 'running', 'needs_action', 'unavailable')
             failed += result.state in ('failed', 'manual_failed')
         total = sum(test.method != 'unavailable' for test in self.session.tests)
@@ -625,7 +729,7 @@ class Window(QMainWindow):
         self.port_box.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         self.refresh_button.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         row = self.table.currentRow()
-        self.stop_button.setEnabled(self.cycle.busy)
+        self.stop_button.setEnabled(self.cycle.busy or bool(self.session.tester and self.cycle.stop_problem and not self.cycle.stop_id))
         self.profile_box.setEnabled(not self.cycle.busy)
         manual_running = self.cycle.current and self.session.by_id[self.cycle.current].method == 'manual'
         self.action_panel.setVisible(bool(self.cycle.waiting_manual or manual_running))
@@ -669,11 +773,29 @@ class Window(QMainWindow):
         for key, label in self.adc_labels.items():
             body, fresh = self.session.readings('adc.' + key)
             value = (body or {}).get('adc_voltage_v')
-            label.setText(f'{value:.4f} В' if fresh and type(value) in (int, float) and math.isfinite(value) else '— В')
+            raw = (body or {}).get('adc_raw_count')
+            valid = fresh and finite_between(value, 0, 3.3)
+            if not body:
+                main, detail = '— В', 'Нет данных'
+            elif not fresh:
+                main, detail = '— В', 'Данные не обновляются'
+            elif not valid:
+                main, detail = 'Вне диапазона', f'Вход ADC: {value!s} В'
+            elif key == 'voltage' and self.session.profile == 'v2':
+                main, detail = f'{value*21:.2f} В', f'Вход ADC: {value:.4f} В · делитель 21:1'
+            else:
+                names = {'current': 'Нет калибровки тока', 'pressure': 'Нет профиля датчика',
+                         'rssi': 'Нет калибровки RSSI', 'voltage': 'Нет подтверждённого делителя'}
+                main, detail = names[key], f'Вход ADC: {value:.4f} В'
+            if fresh and finite_between(raw, 0, 65535):
+                detail += f' · код {raw:.1f}'
+            label.setText(main)
+            self.adc_raw_labels[key].setText(detail)
         names = ['imu0', 'imu1', 'baro0', 'baro1', 'heater'] if self.session.profile == 'v2_vib' else ['imu0', 'baro0'] if self.session.profile == 'v1' else ['imu0', 'baro0', 'heater']
         self.sensor_table.setRowCount(len(names))
         for row, name in enumerate(names):
             body, fresh = self.session.readings(name)
+            status = 'Нет данных' if not body else 'Поступают' if fresh else 'Данные не обновляются'
             if not body:
                 text = 'Ожидание данных'
             elif name.startswith('imu'):
@@ -681,13 +803,19 @@ class Window(QMainWindow):
             elif name.startswith('baro'):
                 text = f"Давление {body.get('pressure_pa', '—')} Па  ·  {body.get('temperature_c', '—')} °C"
             else:
-                text = f"Цель {body.get('target_c', '—')} °C  ·  Температура {body.get('temperature_c', '—')} °C  ·  Мощность {body.get('output_percent', '—')} %"
-                counter = body.get('sample_count')
-                if fresh and counter is not None and self.last_sensor_counts.get(name) != counter:
-                    self.plot.add(body.get('temperature_c'))
-                    self.last_sensor_counts[name] = counter
+                command = body.get('output_percent') if self.session.command_fresh('heater') else None
+                heat_status = {True: 'Режим активен', False: 'Команда отключена'}.get(body.get('heater_active'), 'Состояние не передано')
+                if command is None:
+                    heat_status = 'Нет свежей команды'
+                text = f"{heat_status} · Команда {command if command is not None else '—'} % · Цель {body.get('target_c', '—')} °C"
+                if body.get('fault'):
+                    text += f" · Защита {body['fault']}"
             title = {'imu0':'IMU0', 'imu1':'IMU1 · вибромодуль', 'baro0':'Барометр 0', 'baro1':'Барометр 1', 'heater':'Подогрев'}.get(name,name)
-            for col, value in enumerate([title, text, 'Поступают' if fresh else 'Нет свежих данных']):
+            if not self.record_chart(name, body or {}, fresh):
+                status = 'Некорректное значение'
+            if body and type(body.get('io_errors')) is int and body['io_errors']:
+                status += f" · ошибок ввода: {body['io_errors']}"
+            for col, value in enumerate([title, text, status]):
                 item = self.sensor_table.item(row,col)
                 if item is None:
                     item = QTableWidgetItem(); self.sensor_table.setItem(row,col,item)
@@ -695,6 +823,32 @@ class Window(QMainWindow):
                 item.setToolTip(value)
                 item.setForeground(QColor('#e5edf4' if fresh else '#9badbe'))
         self.plot.update()
+        self.duty_plot.update()
+
+    def record_chart(self, name, body, fresh):
+        readings = []
+        if name == 'heater':
+            fresh = self.session.command_fresh(name)
+            stamp = body.get('command_ms', body.get('sample_count'))
+            readings.append(('duty', 'Команда ключа', body.get('output_percent'), 0, 65))
+        else:
+            stamp = body.get('sample_count')
+            label = f'IMU{name[-1]}' if name.startswith('imu') else f'Барометр {name[-1]}'
+            readings.append(('temperature', label, body.get('temperature_c'), -40, 85))
+            if name.startswith('baro'):
+                readings.append(('pressure', label, body.get('pressure_pa'), 10000, 130000))
+            elif name == 'imu0':
+                for group, field, limit in (('accel', 'accel_m_s2', 156.91), ('gyro', 'gyro_deg_s', 2000)):
+                    axes = body.get(field)
+                    axes = axes if isinstance(axes, list) and len(axes) == 3 else [None]*3
+                    readings.extend((group, axis, value, -limit, limit) for axis, value in zip('XYZ', axes))
+        key = (stamp, fresh)
+        if self.last_sensor_counts.get(name) != key:
+            self.last_sensor_counts[name] = key
+            for group, label, value, low, high in readings:
+                plot = self.duty_plot if group == 'duty' else self.plot
+                plot.add(group, label, value if fresh and finite_between(value, low, high) else None)
+        return not fresh or all(finite_between(value, low, high) for _, _, value, low, high in readings)
 
     def save_report(self):
         try:
@@ -727,7 +881,7 @@ class Window(QMainWindow):
         lines = ['ПОДГОТОВКА: '+PROFILES[profile]+' и V2-тестер', '',
                  '1. ПЛАТА: выберите её ревизию в верхней строке.',
                  '2. ПОДКЛЮЧЕНИЕ: соедините кабели по таблице ниже, подайте питание, выберите COM тестера и нажмите «Подключить».',
-                 f'3. СОВМЕСТИМОСТЬ: проверенный тестер {TESTER_VERSION}, DUT {DUT_VERSION}, обе прошивки MBX3.',
+                 f'3. СОВМЕСТИМОСТЬ: тестер {TESTER_VERSION}, DUT {DUT_VERSION}, MBX3 и поддержка синхронизации попыток на обеих платах.',
                  'Тестер: ' + (tester_problem(self.session.tester) or 'совместим, UID ' + self.session.tester['uid']),
                  'Плата: ' + (self.dut_notice or dut_problem(self.session.dut, profile) or 'совместима, UID ' + self.session.dut['uid']),
                  '4. ЗАПУСК: дождитесь «Готово», выберите полный прогон или отдельную строку на вкладке «Проверки».',
@@ -750,7 +904,9 @@ class Window(QMainWindow):
                   'Соедините земли гребёнок. Питающие ряды между платами не соединяйте.']
         if profile == 'v1':
             lines.append('PWM14: выход полётника V1 → осциллограф (J10/2), 50 Гц, 1500 мкс.')
-        lines += ['', 'I²C: подключайте только одну пару за раз, в порядке строк ниже.',
+        lines += ['', ('I²C для V2 ↔ V2: все жгуты могут оставаться на месте. GPS1 и отдельный выход '
+                       'дают один результат по общей I²C2. Для проверки конкретной ветви изолируйте вторую.'
+                       if profile == 'v2' else 'I²C: подключайте одну пару за раз в порядке строк ниже.'),
                   f'{i2c_label("j5")}: SCL 2↔2, SDA 3↔3.',
                   f'{i2c_label("j4")} и {i2c_label("j11")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.',
                   'Все внешние I²C V1 — одна I²C2.' if profile=='v1' else 'Отдельное гнездо и GPS1 — I²C2, GPS2 — I²C4.',
@@ -762,6 +918,8 @@ class Window(QMainWindow):
                   'SWD: 1 VREF, 2 SWCLK, 3 SWDIO, 4 GND. USB/SWD проверяются отдельным прибором/кабелем.',
                   '', 'ЗАПУСК: выбрать ревизию и COM тестера → «Подключить» → дождаться «Готово» → «Начать проверку». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
                   'Режимы SBUS и DShot в этом выпуске недоступны. Автоматической прошивки плат нет.']
+        if profile == 'v2':
+            lines += ['', MINI12_I2C4_SCL, 'Проверка последовательного порта GPS2 доступна независимо от I²C4.']
         self.instructions.setPlainText('\n'.join(lines))
 
     def closeEvent(self, event):

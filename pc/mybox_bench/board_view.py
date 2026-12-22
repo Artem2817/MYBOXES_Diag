@@ -13,7 +13,7 @@ from .board_art import REGIONS, SIZE
 from .board_data import board_mounts, board_note, board_views, test_note, test_scope, test_sites
 from .diagnosis import handoff_block
 from .labels import direction_label
-from .session import LABELS
+from .session import result_label
 
 
 COLORS = {
@@ -33,7 +33,7 @@ STATUS_KIND = {
 def _kind(counts):
     if counts['failed']:
         return 'failed'
-    if counts['attention'] or (counts['passed'] and counts['neutral']):
+    if counts['attention']:
         return 'attention'
     return 'passed' if counts['passed'] else 'neutral'
 
@@ -267,6 +267,7 @@ class BoardView(QWidget):
     """Keep location selection in sync with the current test or result row."""
 
     test_selected = Signal(str)
+    run_requested = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -279,6 +280,8 @@ class BoardView(QWidget):
         self._location = ''
         self._show_unmapped = False
         self._signature = None
+        self._launch_problem = lambda key: 'Стенд не готов'
+        self._busy = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 8, 10, 8)
@@ -297,6 +300,9 @@ class BoardView(QWidget):
         bar.addStretch()
         bar.addWidget(self.unmapped_button)
         layout.addLayout(bar)
+        self.active_label = QLabel()
+        self.active_label.setWordWrap(True)
+        layout.addWidget(self.active_label)
         self.board_box.currentIndexChanged.connect(self._board_changed)
         self.face_box.currentIndexChanged.connect(self._face_changed)
 
@@ -355,7 +361,12 @@ class BoardView(QWidget):
         self.results.setMinimumHeight(65)
         self.results.itemClicked.connect(self._result_clicked)
         self.results.itemActivated.connect(self._result_clicked)
+        self.results.currentItemChanged.connect(self._update_run_button)
         result_layout.addWidget(self.results, 1)
+        self.run_button = QPushButton('Запустить проверку')
+        self.run_button.setEnabled(False)
+        self.run_button.clicked.connect(self._run_selected)
+        result_layout.addWidget(self.run_button)
         split.addWidget(card)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
@@ -414,6 +425,23 @@ class BoardView(QWidget):
         if test:
             self.test_selected.emit(test)
 
+    def update_launch(self, problem, busy):
+        self._launch_problem, self._busy = problem, busy
+        self._update_run_button()
+
+    def _update_run_button(self, *_):
+        item = self.results.currentItem()
+        key = item.data(Qt.ItemDataRole.UserRole) if item else None
+        problem = ('Выполняется проверка' if self._busy else self._launch_problem(key)
+                   if key else 'Выберите проверку этого узла')
+        self.run_button.setEnabled(not problem)
+        self.run_button.setToolTip(problem or 'Запустить выбранную проверку')
+
+    def _run_selected(self):
+        item = self.results.currentItem()
+        if item and self.run_button.isEnabled():
+            self.run_requested.emit(item.data(Qt.ItemDataRole.UserRole))
+
     def _matches_board(self, test):
         return test_scope(test) in ('chain', self._board())
 
@@ -421,6 +449,10 @@ class BoardView(QWidget):
         if not self._matches_board(test):
             return ()
         keys = test_sites(test, self._geometry_profile())
+        if test == 'stress.combined':
+            result = self._session.results[test]
+            if result.code == 3302 or result.evidence.get('not_connected'):
+                keys = tuple(key for key in keys if key == 'sd')
         return tuple((face, key) for key in keys for face, nodes in self._views().items()
                      if any(node.key == key for node in nodes))
 
@@ -457,6 +489,8 @@ class BoardView(QWidget):
         selected_changed = selected_test != self._selected
         active_changed = active_test != self._active
         self._selected, self._active = selected_test, active_test
+        self.active_label.setText('Сейчас: ' + session.by_id[active_test].title if active_test else '')
+        self.active_label.setVisible(bool(active_test))
         if profile_changed or selected_changed or active_changed:
             target = active_test if active_changed and active_test else selected_test or active_test
             if target:
@@ -473,7 +507,7 @@ class BoardView(QWidget):
             self._profile, self._board(), face, self._location, self._focus,
             self._active, self._selected, self._show_unmapped, self.results.viewport().width(),
             tuple((test.id, r.state, r.code, r.detail, r.direction,
-                   r.evidence.get('port'), r.evidence.get('control_uart'))
+                   r.evidence.get('port'), r.evidence.get('control_uart'), r.evidence.get('not_connected'))
                   for test in tests if (r := self._session.results.get(test.id)) is not None),
         )
         if signature == self._signature:
@@ -525,7 +559,13 @@ class BoardView(QWidget):
         self._show_results(rows, focus, note)
 
     def _counts(self, tests):
-        return Counter(STATUS_KIND.get(self._session.results[t.id].state, 'neutral') for t in tests)
+        return Counter(self._status_kind(self._session.results[t.id]) for t in tests)
+
+    def _status_kind(self, result):
+        if result.state == 'skipped' and any(result.evidence.get(key) for key in
+                                             ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed')):
+            return 'neutral'
+        return STATUS_KIND.get(result.state, 'neutral')
 
     def _show_results(self, tests, focus, note):
         context = test_note(focus, self._profile) if focus else ''
@@ -546,9 +586,9 @@ class BoardView(QWidget):
         width = max(130, self.results.viewport().width() - self.results.verticalScrollBar().sizeHint().width() - 13)
         for test in tests:
             result = self._session.results[test.id]
-            ink, _, glyph, _ = COLORS[STATUS_KIND.get(result.state, 'neutral')]
+            ink, _, glyph, _ = COLORS[self._status_kind(result)]
             direction = direction_label(result.direction)
-            status = f'{LABELS[result.state]} · код {result.code}' if result.code else LABELS[result.state]
+            status = f'{result_label(result)} · код {result.code}' if result.code else result_label(result)
             subline = f'{status} · {direction}' if direction and direction not in test.title else status
             lines = []
             for text in (f'{glyph} {test.title}', subline):

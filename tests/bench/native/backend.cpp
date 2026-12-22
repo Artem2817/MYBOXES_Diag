@@ -84,10 +84,12 @@ int main(int argc,char **argv) {
  } else if(!strcmp(s,"i2c")) {
   palWritePad(GPIOB,10,true); palWritePad(GPIOB,11,true);
   auto &d=i2c_manager.devices[1]; d.regs[0]=0xa5; d.regs[1]=3; bench::put32(d.regs+4,33);
-  if(hw.i2c_exchange(false,33)!=0) return 12;
-  if(hw.i2c_exchange(false,35)!=2203) return 13;
-  d.fail=true; if(hw.i2c_exchange(false,33)!=2201) return 14;
-  palWritePad(GPIOB,10,false); if(hw.i2c_exchange(false,33)!=2202) return 15;
+  I2cTrace trace;
+  if(hw.i2c_exchange(false,33,trace)!=0 || strcmp(trace.stage,"check_readback")) return 12;
+  if(hw.i2c_exchange(false,35,trace)!=2203 || strcmp(trace.stage,"check_header")) return 13;
+  d.fail=true; if(hw.i2c_exchange(false,33,trace)!=2201 || strcmp(trace.stage,"read_header")) return 14;
+  trace=I2cTrace{};
+  palWritePad(GPIOB,10,false); if(hw.i2c_exchange(false,33,trace)!=2202 || trace.scl || !trace.sda) return 15;
  } else if(!strcmp(s,"guard_no_spi")) {
   hw.begin(); hw.heartbeat(); if(!hw.osd_pattern(33)) return 16;
   const auto writes=spi_manager.osd.writes;

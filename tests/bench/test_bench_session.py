@@ -16,6 +16,26 @@ def identified():
     return s
 
 
+def test_link_loss_result_stops_the_queue_before_the_next_step():
+    session = identified()
+    calls = []
+
+    def send(op, **fields):
+        calls.append((op, fields))
+        return len(calls)
+
+    cycle = Cycle(session, send)
+    cycle.start(['can.2', 'pwm.1'])
+    cycle.handle(Frame(3, 0, 0, {
+        'event': 'result', 'test': 'can.2', 'request_id': 1, 'state': 'blocked',
+        'origin': 'tester', 'code': 1005, 'stage': 'prepare',
+        'detail': 'Потеря служебной связи с проверяемой платой',
+    }))
+    assert session.results['can.2'].code == 1005
+    assert session.results['pwm.1'].state == 'not_tested'
+    assert len(calls) == 1 and not cycle.busy
+
+
 def test_no_pass_without_dut_or_operator_forgery():
     s = Session()
     with pytest.raises(ValueError):
@@ -200,6 +220,37 @@ def test_skipped_step_counts_as_finished_but_not_passed():
     cycle.start(['i2c.j5']); cycle.skip()
     assert s.results['i2c.j5'].state=='skipped'
     assert s.totals()['done']==1 and s.totals()['passed']==0 and s.totals()['unavailable']==2
+
+
+def test_v2_connected_setup_skips_only_missing_equipment_and_declares_shared_i2c():
+    s = identified()
+    s.setup = {'sd': False, 'pwm': False, 'rcin': True, 'all_i2c': True}
+    sent = []
+    cycle = Cycle(s, lambda op, **args: sent.append((op, args)) or len(sent))
+    cycle.full_run = True
+    cycle.queue = ['pwm.1', 'rcin.ppm', 'sd.rw', 'stress.combined', 'i2c.j5', 'i2c.j4', 'i2c.j11', 'uart.j11.tx']
+    cycle._next()
+    assert cycle.current == 'rcin.ppm'
+    assert s.results['pwm.1'].evidence == {'not_connected': True}
+    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': 'rcin.ppm', 'request_id': 1, 'state': 'passed'}))
+    assert cycle.current == 'i2c.j5' and not cycle.waiting_manual
+    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': 'i2c.j5', 'request_id': 2, 'state': 'passed'}))
+    assert cycle.current == 'uart.j11.tx'
+    assert s.results['i2c.j5'].state == 'passed' and s.results['i2c.j5'].evidence == {'shared_i2c2': True}
+    assert s.results['i2c.j4'].state == 'skipped' and s.results['i2c.j4'].evidence == {'shared_i2c2': True}
+    assert s.results['i2c.j11'].evidence == {'i2c4_scl_unconfirmed': True}
+    assert s.results['sd.rw'].state == s.results['stress.combined'].state == 'skipped'
+
+
+def test_selected_service_uart_first_checks_both_directions_of_the_reserve():
+    s = identified()
+    s.dut['control_uart'] = 1
+    sent = []
+    cycle = Cycle(s, lambda op, **args: sent.append(args['test']) or len(sent))
+    cycle.start(['uart.j13.tx'])
+    for request, name in enumerate(('uart.j14.tx', 'uart.j14.rx'), 1):
+        cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': name, 'request_id': request, 'state': 'passed'}))
+    assert sent == ['uart.j14.tx', 'uart.j14.rx', 'uart.j13.tx']
 
 
 def test_unsupported_modes_are_not_sent_to_hardware():

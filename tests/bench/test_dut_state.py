@@ -42,3 +42,8 @@ def test_can_proof_requires_confirmation_and_stable_window(dut_binary):
     body=frames[0].body
     assert body['event']=='can_result' and body['id']==33 and body['channel']==1
     assert body['rx_frames']==3 and body['tx_frames']==3 and body['errors']==0
+
+
+def test_dut_acknowledges_stop_only_after_the_worker_releases_resources(dut_binary):
+    frames = Parser().feed(subprocess.check_output([str(dut_binary), 'stop_worker_busy']))
+    assert any(frame.kind == 2 and frame.body.get('id') == 44 and frame.body.get('ok') is True for frame in frames)

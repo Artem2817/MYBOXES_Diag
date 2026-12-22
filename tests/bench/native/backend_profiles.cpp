@@ -103,7 +103,8 @@ int main(int argc,char **argv) {
   CHECK(hw.pwm(14,1500,30000) && output_driver.enabled[13]); hw.stop(); CHECK(!output_driver.enabled[13] && output_driver.safe);
   palWritePad(GPIOB,10,true); palWritePad(GPIOB,11,true);
   auto &d=i2c_manager.devices[1]; d.regs[0]=0xa5; d.regs[1]=3; bench::put32(d.regs+4,33);
-  CHECK(hw.i2c_exchange(true,33)==0); CHECK(hw.i2c_exchange(false,33)==0);
+  I2cTrace trace;
+  CHECK(hw.i2c_exchange(true,33,trace)==0); CHECK(hw.i2c_exchange(false,33,trace)==0);
  } else return 2;
  return 0;
 }

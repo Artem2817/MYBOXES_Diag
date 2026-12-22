@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "catalog_version": 1,
+  "catalog_version": 2,
   "status": "protocol_design",
   "no_fault_localization_from_timeout_alone": true,
   "codes": [
@@ -9,532 +9,836 @@
       "symbol": "OK",
       "domain": "system",
       "message_ru": "Проверка пройдена",
-      "default_outcome": "passed"
+      "default_outcome": "passed",
+      "diagnostic_ru": {
+        "expected": "Ожидаемый результат подтверждён",
+        "distinguish": "Сверьте исходные доказательства для пройденной попытки."
+      }
     },
     {
       "code": 1001,
       "symbol": "PROFILE_MISMATCH",
       "domain": "system",
       "message_ru": "Профиль прошивки не соответствует выбранной плате",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Совпадающий профиль и известный тест/порт",
+        "distinguish": "Сверьте выбранный профиль и идентификатор фактического запроса."
+      }
     },
     {
       "code": 1002,
       "symbol": "FIXTURE_SELFTEST_FAILED",
       "domain": "system",
       "message_ru": "Самопроверка тестера не пройдена",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Исправная самопроверка стенда",
+        "distinguish": "Повторите самопроверку с известной конфигурацией стенда."
+      }
     },
     {
       "code": 1003,
       "symbol": "DUT_NO_HELLO",
       "domain": "system",
       "message_ru": "Проверяемая плата не ответила на запрос идентификации",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Ответ идентификации MBX3 с ролью DUT и UID",
+        "distinguish": "Проверьте прохождение запроса info и ответа на двух концах служебной линии."
+      }
     },
     {
       "code": 1004,
       "symbol": "DUT_RESET",
       "domain": "system",
       "message_ru": "Проверяемая плата перезапустилась во время проверки",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Монотонное время работы DUT при том же UID",
+        "distinguish": "Сверьте падение uptime DUT с временем сбоя и журналом питания."
+      }
     },
     {
       "code": 1005,
       "symbol": "CONTROL_LINK_LOST",
       "domain": "system",
       "message_ru": "Потеряна служебная связь с проверяемой платой",
-      "default_outcome": "aborted"
+      "default_outcome": "aborted",
+      "diagnostic_ru": {
+        "expected": "Служебное подтверждение для текущего UID и попытки",
+        "distinguish": "Сверьте последнее служебное подтверждение с этапом."
+      }
     },
     {
       "code": 1006,
       "symbol": "TEST_TIMEOUT",
       "domain": "system",
       "message_ru": "Проверка не завершилась за отведённое время",
-      "default_outcome": "inconclusive"
+      "default_outcome": "inconclusive",
+      "diagnostic_ru": {
+        "expected": "Ответ нужной стадии до истечения её окна",
+        "distinguish": "Найдите последнее событие с ID попытки и источник тайм-аута."
+      }
     },
     {
       "code": 1007,
       "symbol": "PROTOCOL_MISMATCH",
       "domain": "system",
       "message_ru": "Версия протокола не поддерживается",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Совместимые MBX3, роли, версии и возможности",
+        "distinguish": "Сравните ответ info обоих устройств с требованиями программы ПК."
+      }
     },
     {
       "code": 1008,
       "symbol": "DUT_ID_CHANGED",
       "domain": "system",
       "message_ru": "UID проверяемой платы изменился во время проверки",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Один UID DUT на протяжении прогона",
+        "distinguish": "Сравните UID в первом info и кадре, вызвавшем остановку."
+      }
     },
     {
       "code": 1010,
       "symbol": "PC_TESTER_LINK_LOST",
       "domain": "system",
       "message_ru": "Прервана USB-связь ПК с тестером",
-      "default_outcome": "aborted"
+      "default_outcome": "aborted",
+      "diagnostic_ru": {
+        "expected": "Ответ V2-тестера по COM-порту",
+        "distinguish": "Сверьте событие удаления USB-устройства с отметкой в отчёте."
+      }
     },
     {
       "code": 1011,
       "symbol": "TESTER_RESTARTED_OR_CHANGED",
       "domain": "system",
       "message_ru": "Тестер перезапустился или был заменён",
-      "default_outcome": "aborted"
+      "default_outcome": "aborted",
+      "diagnostic_ru": {
+        "expected": "Неизменный UID и непрерывный uptime тестера",
+        "distinguish": "Сравните идентификатор и последнее время работы до разрыва."
+      }
     },
     {
       "code": 2001,
       "symbol": "UART_NO_DATA",
       "domain": "uart",
       "message_ru": "За время проверки на приёмнике нет данных",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "64 байта текущего nonce в заданном направлении",
+        "distinguish": "Запишите TX отправителя и RX получателя в момент задания."
+      }
     },
     {
       "code": 2002,
       "symbol": "UART_PAYLOAD_MISMATCH",
       "domain": "uart",
       "message_ru": "Принятые данные отличаются от отправленных",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Ровно 64 байта, совпадающий контроль и 20 мс без лишних байтов",
+        "distinguish": "Сопоставьте ожидаемый и полученный байт на первом несовпадении."
+      }
     },
     {
       "code": 2003,
       "symbol": "UART_FRAME_ERROR",
       "domain": "uart",
       "message_ru": "Обнаружены ошибки кадра или чётности UART",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "UART-кадр без ошибок стоп-бита и чётности",
+        "distinguish": "Проверьте параметры декодера и осциллограмму принимающей стороны."
+      }
     },
     {
       "code": 2004,
       "symbol": "UART_FLOW_CONTROL_FAILED",
       "domain": "uart",
       "message_ru": "Уровень линии RTS/CTS не соответствует заданному",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "RTS/CTS совпадает на обоих логических уровнях",
+        "distinguish": "Одновременно измерьте RTS отправителя и CTS получателя."
+      }
     },
     {
       "code": 2005,
       "symbol": "UART_PACKET_LOSS",
       "domain": "uart",
       "message_ru": "Обнаружены пропуски тестовых пакетов",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Каждый тестовый пакет получен",
+        "distinguish": "Сверьте последовательность пакетов на TX и RX."
+      }
     },
     {
       "code": 2101,
       "symbol": "CAN_NO_RESPONSE",
       "domain": "can",
       "message_ru": "На указанной CAN нет ожидаемого ответного кадра",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Подготовленный CAN и три эха текущего задания",
+        "distinguish": "Отделите отказ подготовки CAN от отсутствия кадров по журналу этапов."
+      }
     },
     {
       "code": 2102,
       "symbol": "CAN_BUS_OFF",
       "domain": "can",
       "message_ru": "Контроллер указанной CAN перешёл в bus-off",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Контроллер остаётся доступен, bus-off отсутствует",
+        "distinguish": "Сопоставьте счётчики ошибок перед bus-off и осциллограмму шины."
+      }
     },
     {
       "code": 2103,
       "symbol": "CAN_PAYLOAD_MISMATCH",
       "domain": "can",
       "message_ru": "Данные или идентификатор CAN не совпадают с заданием",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Кадр с ожидаемыми ID, DLC и nonce",
+        "distinguish": "Декодируйте кадр на обеих сторонах и сравните ID, длину и данные."
+      }
     },
     {
       "code": 2104,
       "symbol": "CAN_SILENT_FAILED",
       "domain": "can",
       "message_ru": "Режим silent не соответствует заданию",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "В silent-режиме нет передачи в шину",
+        "distinguish": "Сравните запрошенный режим контроллера с записью анализатора."
+      }
     },
     {
       "code": 2201,
       "symbol": "I2C_NO_ACK",
       "domain": "i2c",
       "message_ru": "По заданному адресу I²C не получен ACK",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Обмен с тестовым адресом 0x42",
+        "distinguish": "Найдите первый сбой в записи SCL/SDA с декодированием адреса и данных."
+      }
     },
     {
       "code": 2202,
       "symbol": "I2C_LINE_STUCK_LOW",
       "domain": "i2c",
       "message_ru": "SCL или SDA удерживается в низком уровне",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "SCL и SDA покоятся в высоком состоянии",
+        "distinguish": "Измерьте обе линии по отдельности до START."
+      }
     },
     {
       "code": 2203,
       "symbol": "I2C_READBACK_MISMATCH",
       "domain": "i2c",
       "message_ru": "Прочитанный регистр отличается от записанного",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Сигнатура 0xA5, протокол 3 и nonce после записи/чтения",
+        "distinguish": "Снимите первые восемь прочитанных байтов и четыре байта обратного чтения."
+      }
     },
     {
       "code": 2204,
       "symbol": "I2C_RECOVERY_FAILED",
       "domain": "i2c",
       "message_ru": "Шина I²C не восстановилась после тестовой ошибки",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Линии вернулись в неактивное состояние после восстановления",
+        "distinguish": "Проследите состояние SCL/SDA до и после предусмотренной процедуры восстановления."
+      }
     },
     {
       "code": 2301,
       "symbol": "PWM_NO_EDGES",
       "domain": "pwm",
       "message_ru": "На выходе не обнаружены ожидаемые фронты",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Фронты на проверяемом канале",
+        "distinguish": "Сравните импульсы на выходе DUT и соответствующем входе тестера."
+      }
     },
     {
       "code": 2302,
       "symbol": "PWM_PERIOD_OUT_OF_RANGE",
       "domain": "pwm",
       "message_ru": "Измеренный период PWM вне допуска",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Каждый период 20 000 ±250 мкс",
+        "distinguish": "Сверьте минимум и максимум периода по тому же каналу осциллографом."
+      }
     },
     {
       "code": 2303,
       "symbol": "PWM_WIDTH_OUT_OF_RANGE",
       "domain": "pwm",
       "message_ru": "Длительность импульса PWM вне допуска",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Ширина импульса соответствует заданию ±25 мкс",
+        "distinguish": "Сравните обе команды и измеренные ширины по фиксированному каналу."
+      }
     },
     {
       "code": 2304,
       "symbol": "PWM_CHANNEL_MISMATCH",
       "domain": "pwm",
       "message_ru": "Сигнал обнаружен на другом канале",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Тестовый импульс виден на запрошенном канале",
+        "distinguish": "Проверьте номер сигнала на обоих концах косы."
+      }
     },
     {
       "code": 2305,
       "symbol": "DSHOT_BAD_FRAME",
       "domain": "pwm",
       "message_ru": "Кадр DShot не декодируется или имеет неверную контрольную сумму",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Контрольная сумма кадра DShot верна",
+        "distinguish": "Снимите кадр внешним декодером; штатный тест DShot недоступен."
+      }
     },
     {
       "code": 2401,
       "symbol": "RCIN_NO_EDGES",
       "domain": "rcin",
       "message_ru": "Проверяемая плата не зарегистрировала фронты RCIN",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Счётчик принятых кадров RCIN увеличивается",
+        "distinguish": "Измерьте сигнал на входе RCIN DUT. Отсутствие наблюдаемых кадров не измеряет фронты напрямую."
+      }
     },
     {
       "code": 2402,
       "symbol": "RCIN_DECODE_FAILED",
       "domain": "rcin",
       "message_ru": "Фронты RCIN есть, но корректные кадры не декодируются",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Декодированные и свежие кадры RCIN",
+        "distinguish": "Сравните временные параметры PPM на входе DUT с декодированными данными."
+      }
     },
     {
       "code": 2403,
       "symbol": "RCIN_CHANNEL_MISMATCH",
       "domain": "rcin",
       "message_ru": "Значения каналов RCIN отличаются от заданных",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Каналы соответствуют заданию ±25 мкс",
+        "distinguish": "Сравните значения первого несовпавшего канала с генератором."
+      }
     },
     {
       "code": 2404,
       "symbol": "RCIN_SIGNAL_LOSS_FAILED",
       "domain": "rcin",
       "message_ru": "Потеря входного сигнала не распознана ожидаемым образом",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "После отключения генератора DUT подтверждает потерю кадров",
+        "distinguish": "Сопоставьте момент выключения с последним принятым кадром."
+      }
     },
     {
       "code": 2501,
       "symbol": "ADC_UNAVAILABLE",
       "domain": "adc",
       "message_ru": "Не удалось получить показания канала ADC",
-      "default_outcome": "inconclusive"
+      "default_outcome": "inconclusive",
+      "diagnostic_ru": {
+        "expected": "Конечное напряжение на выбранном входе ADC",
+        "distinguish": "Измерьте напряжение непосредственно на входе и сопоставьте с HAL."
+      }
     },
     {
       "code": 2502,
       "symbol": "ADC_DATA_STALE",
       "domain": "adc",
       "message_ru": "Показания ADC не обновляются",
-      "default_outcome": "inconclusive"
+      "default_outcome": "inconclusive",
+      "diagnostic_ru": {
+        "expected": "Новый счётчик выборки ADC",
+        "distinguish": "Сравните последовательность sample_count при неизменном питании."
+      }
     },
     {
       "code": 3001,
       "symbol": "SENSOR_ID_MISMATCH",
       "domain": "sensor",
       "message_ru": "Датчик не ответил или вернул неожиданный идентификатор",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Ожидаемый ID датчика или CRC калибровочного PROM",
+        "distinguish": "Сравните ответ датчика с ID или CRC, ожидаемыми для профиля."
+      }
     },
     {
       "code": 3002,
       "symbol": "SENSOR_CONFIG_MISMATCH",
       "domain": "sensor",
       "message_ru": "Настройки датчика не подтвердились чтением обратно",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Настройки подтверждаются чтением обратно",
+        "distinguish": "Сравните конкретный регистр после записи с настройкой профиля."
+      }
     },
     {
       "code": 3003,
       "symbol": "SENSOR_DATA_STALE",
       "domain": "sensor",
       "message_ru": "Нет свежих измерений указанного датчика",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Свежие измерения в окне теста",
+        "distinguish": "Проверьте рост счётчика измерений с временными отметками."
+      }
     },
     {
       "code": 3004,
       "symbol": "SENSOR_IO_ERROR",
       "domain": "sensor",
       "message_ru": "Ошибка обмена с указанным датчиком",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Обмен с датчиком без новых ошибок; для self-test готов рабочий поток",
+        "distinguish": "Сверьте счётчик ошибок и принятие команды self-test."
+      }
     },
     {
       "code": 3005,
       "symbol": "SENSOR_SELFTEST_FAILED",
       "domain": "sensor",
       "message_ru": "Встроенный self-test датчика не пройден",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Пройден self-test по шести осям и восстановлена конфигурация",
+        "distinguish": "Сравните битовую маску self-test с результатом каждого канала датчика."
+      }
     },
     {
       "code": 3006,
       "symbol": "IMU_RESPONSE_MISMATCH",
       "domain": "sensor",
       "message_ru": "Реакция IMU на заданное движение не соответствует проверке",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Ускорение и угловая скорость реагируют на заданное движение",
+        "distinguish": "Запишите оси при одном известном повороте."
+      }
     },
     {
       "code": 3007,
       "symbol": "BARO_RESPONSE_MISSING",
       "domain": "sensor",
       "message_ru": "Нет ожидаемой реакции барометра на изменение давления",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Калиброванное давление меняется при заданном воздействии",
+        "distinguish": "Сравните тренд с независимым барометром."
+      }
     },
     {
       "code": 3101,
       "symbol": "HEATER_NO_CURRENT_CHANGE",
       "domain": "heater",
       "message_ru": "При включении нагрева нет ожидаемого изменения потребления",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Измеримое изменение тока по команде нагрева",
+        "distinguish": "Сопоставьте ток внешнего источника со скважностью команды при отключённом USB DUT."
+      }
     },
     {
       "code": 3102,
       "symbol": "HEATER_NO_TEMPERATURE_RISE",
       "domain": "heater",
       "message_ru": "Температура нагреваемой IMU не выросла за время проверки",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Рост температуры не менее 2 °C за 60 с",
+        "distinguish": "Сравните температуру и внешний ток во время активной команды."
+      }
     },
     {
       "code": 3103,
       "symbol": "HEATER_OVERTEMPERATURE",
       "domain": "heater",
       "message_ru": "Температура превысила предел проверки",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Температура остаётся в пределах защиты",
+        "distinguish": "Сопоставьте точную температуру с моментом срабатывания защиты."
+      }
     },
     {
       "code": 3104,
       "symbol": "HEATER_TARGET_NOT_REACHED",
       "domain": "heater",
       "message_ru": "Температурная цель не достигнута за время проверки",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Рост ≥2 °C и удержание цели ±1,5 °C в течение 5 с",
+        "distinguish": "Сверьте измеренный тренд температуры со значением цели в отчёте."
+      }
     },
     {
       "code": 3105,
       "symbol": "HEATER_FEEDBACK_INVALID",
       "domain": "heater",
       "message_ru": "Температура выбранной IMU обратной связи недостоверна",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "На пуске 0…42 °C, исправная IMU и возраст измерения не выше 250 мс",
+        "distinguish": "Сопоставьте возраст выборки и температуру при первом отказе."
+      }
     },
     {
       "code": 3106,
       "symbol": "HEATER_DID_NOT_TURN_OFF",
       "domain": "heater",
       "message_ru": "После отключения остаётся измеряемая мощность нагревателя",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Программа подтвердила низкий уровень GPIO и отключённую команду",
+        "distinguish": "Измерьте остаточный ток внешним прибором при выключенной команде."
+      }
     },
     {
       "code": 3201,
       "symbol": "OSD_REGISTER_FAILED",
       "domain": "osd",
       "message_ru": "Нет ожидаемого ответа регистра OSD",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Запись/чтение VM0 либо обновление тестового рисунка",
+        "distinguish": "Уточните, прервалась проверка регистра или обновление видео, по этапу."
+      }
     },
     {
       "code": 3202,
       "symbol": "OSD_INPUT_VIDEO_MISSING",
       "domain": "osd",
       "message_ru": "Оснастка не обнаружила входной видеосигнал",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Рабочий входной CVBS на CAM",
+        "distinguish": "Измерьте видеосигнал на CAM рядом с землёй."
+      }
     },
     {
       "code": 3203,
       "symbol": "OSD_OUTPUT_VIDEO_MISSING",
       "domain": "osd",
       "message_ru": "При наличии входного видео не обнаружен выходной видеосигнал",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Рабочий CVBS на VTX при известном входе CAM",
+        "distinguish": "Сравните вход и выход одним проверенным монитором или измерителем."
+      }
     },
     {
       "code": 3204,
       "symbol": "OSD_PATTERN_MISSING",
       "domain": "osd",
       "message_ru": "На выходном видео не подтверждён тестовый рисунок OSD",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Тестовый рисунок на живом видео",
+        "distinguish": "Проверьте изменение сценарного рисунка на аналоговом мониторе."
+      }
     },
     {
       "code": 3301,
       "symbol": "SD_CARD_REQUIRED",
       "domain": "sd",
       "message_ru": "Для проверки требуется установленная тестовая SD-карта",
-      "default_outcome": "needs_action"
+      "default_outcome": "needs_action",
+      "diagnostic_ru": {
+        "expected": "Вставлена тестовая microSD",
+        "distinguish": "Проверьте наличие карты до запуска шага."
+      }
     },
     {
       "code": 3302,
       "symbol": "SD_MOUNT_FAILED",
       "domain": "sd",
       "message_ru": "Тестовая SD-карта не смонтирована",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Тестовой карте доступна смонтированная файловая система",
+        "distinguish": "Проверьте тот же слот с заведомо исправной картой поддерживаемого формата."
+      }
     },
     {
       "code": 3303,
       "symbol": "SD_WRITE_FAILED",
       "domain": "sd",
       "message_ru": "Ошибка записи тестового файла на SD",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Открыт и полностью записан тестовый файл",
+        "distinguish": "Проверьте свободное место и повторите запись с исправной тестовой картой."
+      }
     },
     {
       "code": 3304,
       "symbol": "SD_READBACK_MISMATCH",
       "domain": "sd",
       "message_ru": "Прочитанные с SD данные отличаются от записанных",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Совпали все 32 768 тестовых байт",
+        "distinguish": "Сравните содержимое после записи и после повторного открытия."
+      }
     },
     {
       "code": 3305,
       "symbol": "SD_SYNC_FAILED",
       "domain": "sd",
       "message_ru": "Ошибка завершения записи на SD",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Успешные синхронизация и закрытие тестового файла",
+        "distinguish": "Сверьте, какой системный вызов завершился ошибкой в стадии записи."
+      }
     },
     {
       "code": 3401,
       "symbol": "POWER_RAIL_OUT_OF_RANGE",
       "domain": "power",
       "message_ru": "Измеренное напряжение питания вне допуска",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Напряжение в пределах профиля и действующего прибора",
+        "distinguish": "Измерьте точку питания и укажите напряжение под нагрузкой."
+      }
     },
     {
       "code": 3402,
       "symbol": "SUPPLY_OVERCURRENT",
       "domain": "power",
       "message_ru": "Измеренное потребление превысило предел стенда",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Ток не выше установленного предела оснастки",
+        "distinguish": "Сопоставьте ток внешнего источника с его настроенным пределом."
+      }
     },
     {
       "code": 3403,
       "symbol": "CONNECTOR_VOLTAGE_UNEXPECTED",
       "domain": "power",
       "message_ru": "На контакте разъёма обнаружено неожиданное напряжение",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Напряжение контакта совпадает со схемой выбранной ревизии",
+        "distinguish": "Проверьте напряжение конкретного контакта относительно GND без жгута."
+      }
     },
     {
       "code": 3501,
       "symbol": "LED_PATTERN_MISSING",
       "domain": "io",
       "message_ru": "Световой рисунок LED не подтверждён",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Оператор наблюдает ожидаемый рисунок LED",
+        "distinguish": "Сверьте сам LED и уровень управления в окне индикации."
+      }
     },
     {
       "code": 3502,
       "symbol": "BUZZER_RESPONSE_MISSING",
       "domain": "io",
       "message_ru": "Сигнал или звук зуммера не подтверждён",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Оператор слышит штатный зуммер",
+        "distinguish": "Проверьте сигнал на контакте зуммера с подключённым аксессуаром."
+      }
     },
     {
       "code": 3503,
       "symbol": "SAFETY_INPUT_MISMATCH",
       "domain": "io",
       "message_ru": "Состояние входа safety не соответствует поданному уровню",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Отпускание → нажатие → отпускание с фильтром 50 мс",
+        "distinguish": "Измерьте состояние входа в том переходе, который пропущен."
+      }
     },
     {
       "code": 3504,
       "symbol": "SAFETY_LED_MISMATCH",
       "domain": "io",
       "message_ru": "Выход safety LED не соответствует заданному рисунку",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Оператор наблюдает ожидаемый рисунок safety LED",
+        "distinguish": "Сравните уровень на контакте LED с наблюдаемой индикацией."
+      }
     },
     {
       "code": 3601,
       "symbol": "USB_ENUMERATION_FAILED",
       "domain": "usb_swd",
       "message_ru": "ПК не обнаружил ожидаемое USB-устройство",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "ПК видит ожидаемое USB-устройство",
+        "distinguish": "Проверьте появление устройства с известным кабелем передачи данных."
+      }
     },
     {
       "code": 3602,
       "symbol": "USB_ENDPOINT_FAILED",
       "domain": "usb_swd",
       "message_ru": "Обмен через указанный USB-интерфейс не выполнен",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Тестовый обмен через требуемый USB endpoint завершён",
+        "distinguish": "Сопоставьте ошибку передачи с USB-журналом выбранного устройства."
+      }
     },
     {
       "code": 3603,
       "symbol": "SWD_CONNECT_FAILED",
       "domain": "usb_swd",
       "message_ru": "Отладчик не прочитал идентификатор MCU через SWD",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Прочитан идентификатор MCU по SWD",
+        "distinguish": "Проверьте VREF и обмен SWD на заведомо исправном отладчике."
+      }
     },
     {
       "code": 3604,
       "symbol": "BOOT_MODE_FAILED",
       "domain": "usb_swd",
       "message_ru": "Плата не вошла в ожидаемый режим загрузки",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Плата вошла в требуемый режим загрузки",
+        "distinguish": "Сверьте положение BOOT и USB-идентификацию после перезапуска."
+      }
     },
     {
       "code": 3701,
       "symbol": "FLASH_VERIFY_FAILED",
       "domain": "mcu",
       "message_ru": "Проверка содержимого разрешённого участка Flash не пройдена",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Обе CRC приложения совпадают с загрузочным дескриптором",
+        "distinguish": "Сравните CRC записанного образа и проверяемого раздела."
+      }
     },
     {
       "code": 3702,
       "symbol": "RAM_TEST_FAILED",
       "domain": "mcu",
       "message_ru": "Тест выделенного участка RAM не пройден",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Совпали адресный и бегущий битовый шаблоны выделенной RAM",
+        "distinguish": "Запишите адрес и шаблон первого расхождения и повторите в том же участке."
+      }
     },
     {
       "code": 3703,
       "symbol": "CLOCK_CHECK_FAILED",
       "domain": "mcu",
       "message_ru": "Проверка тактирования не пройдена",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Частота соответствует профилю",
+        "distinguish": "Измерьте доступный тактовый сигнал внешним прибором с эталоном."
+      }
     },
     {
       "code": 9001,
       "symbol": "BRANCH_SELECTION_INVALID",
       "domain": "fixture",
       "message_ru": "Положение коммутации ветвей не соответствует тесту",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Коммутация соответствует запрошенной ветви",
+        "distinguish": "Проверьте положение коммутации и фактически подключённую ветвь."
+      }
     },
     {
       "code": 9002,
       "symbol": "INSTRUMENT_REQUIRED",
       "domain": "fixture",
       "message_ru": "Для проверки нужна внешняя оснастка или наблюдение оператора",
-      "default_outcome": "needs_action"
+      "default_outcome": "needs_action",
+      "diagnostic_ru": {
+        "expected": "Есть внешняя оснастка или подтверждение оператора в нужном окне",
+        "distinguish": "Сверьте условия, доступность реализации и стадию ручного шага."
+      }
     },
     {
       "code": 9003,
       "symbol": "FIXTURE_CALIBRATION_REQUIRED",
       "domain": "fixture",
       "message_ru": "Измерительный канал стенда не имеет действующей калибровки",
-      "default_outcome": "blocked"
+      "default_outcome": "blocked",
+      "diagnostic_ru": {
+        "expected": "Калибровка привязана к каналу и действующей оснастке",
+        "distinguish": "Сверьте запись калибровки и известный вход измерительного канала."
+      }
     },
     {
       "code": 9004,
       "symbol": "CAPTURE_OVERFLOW",
       "domain": "fixture",
       "message_ru": "Измерительный буфер переполнен; результат недостоверен",
-      "default_outcome": "inconclusive"
+      "default_outcome": "inconclusive",
+      "diagnostic_ru": {
+        "expected": "Измерительный буфер удержал все данные попытки",
+        "distinguish": "Снимите исходный сигнал с независимым захватом и большим буфером."
+      }
     },
     {
       "code": 2105,
       "symbol": "CAN_CONTROLLER_ERRORS",
       "domain": "can",
       "message_ru": "Во время обмена CAN вырос счётчик ошибок контроллера",
-      "default_outcome": "failed"
+      "default_outcome": "failed",
+      "diagnostic_ru": {
+        "expected": "Счётчик ошибок не меняется в тестовом обмене",
+        "distinguish": "Сравните счётчики контроллеров до и после одной попытки."
+      }
     }
   ],
   "result_required_fields": [
@@ -557,7 +861,7 @@
   ],
   "invariants": [
     "Нет PASS без данных нужного этапа",
-    "ADC сообщает напряжения и свежесть; сравнение с эталоном отсутствует",
+    "ADC показывает свежесть и напряжение входа, а пересчёт выполняется только по подтверждённой характеристике профиля.",
     "V1 PWM14 всегда внешний ручной этап",
     "У каждого timeout есть стадия и источник наблюдения",
     "Обрыв связи завершает активные выходы и нагрев локальным watchdog",

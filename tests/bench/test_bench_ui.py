@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'pc'))
 from mybox_bench import app as gui
 from mybox_bench.protocol import Frame
+from mybox_bench.readiness import DUT_VERSION, TESTER_VERSION
 
 
 @pytest.fixture
@@ -20,6 +21,7 @@ def window(tmp_path, monkeypatch):
     monkeypatch.setattr(gui, 'ports', lambda: [])
     win = gui.Window(SimpleNamespace(output=str(tmp_path)))
     win.timer.stop()
+    monkeypatch.setattr(win, 'ask_setup', lambda: {'sd': True, 'pwm': True, 'rcin': True})
     win.session.scope = 'software_fixture_no_hardware'
     yield win
     win.close()
@@ -27,8 +29,8 @@ def window(tmp_path, monkeypatch):
 
 
 def identify(win):
-    win.on_frame(Frame(2, 0, 0, {'id': 1, 'role': 'tester', 'protocol': 3, 'profile': 'v2_tester', 'uid': 'FIXTURE', 'version':'0.3.5'}))
-    win.on_frame(Frame(3, 1, 0, {'event': 'dut_info', 'info': {'role': 'dut', 'uid': 'DUT-FIXTURE', 'profile': 'v2', 'protocol':3, 'version':'0.3.4', 'can_evidence':True}}))
+    win.on_frame(Frame(2, 0, 0, {'id': 1, 'role': 'tester', 'protocol': 3, 'profile': 'v2_tester', 'uid': 'FIXTURE', 'version':TESTER_VERSION, 'attempt_sync': True}))
+    win.on_frame(Frame(3, 1, 0, {'event': 'dut_info', 'info': {'role': 'dut', 'uid': 'DUT-FIXTURE', 'profile': 'v2', 'protocol':3, 'version':DUT_VERSION, 'can_evidence':True, 'attempt_sync': True}}))
 
 
 def test_no_equipment_never_starts_or_shows_green(window):
@@ -44,7 +46,8 @@ def test_adc_is_live_voltage_only_and_other_device_data_is_ignored(window):
     assert window.adc_labels['voltage'].text() == '— В'
     window.on_frame(Frame(4, 3, 0, {'source': 'dut', 'dut_uid': 'DUT-FIXTURE', 'sensor': 'adc.voltage', 'adc_voltage_v': 1.2345, 'sample_count':1, 'fresh':True}))
     window.refresh_readings()
-    assert window.adc_labels['voltage'].text() == '1.2345 В'
+    assert window.adc_labels['voltage'].text() == '25.92 В'
+    assert '1.2345 В' in window.adc_raw_labels['voltage'].text()
     assert not any(k.startswith('adc.') for k in window.session.results)
 
 
@@ -210,6 +213,9 @@ def test_full_run_reidentifies_dut_and_selected_run_sends_only_one_test(window):
     assert window.session.dut['uid']=='DUT-FIXTURE'
     assert window.cycle.current=='tester.usb' and window.cycle.queue[0]=='dut.identity'
     window.cycle.stop()
+    window.start()
+    assert sent[-1][0] == 'stop'
+    window.cycle.handle(Frame(2, 2, 0, {'id': window.cycle.stop_id, 'ok': True}))
     sent.clear()
     window.mode_box.setCurrentIndex(1)
     window.table.selectRow(list(window.session.by_id).index('uart.j7.rx'))
@@ -258,6 +264,7 @@ def test_usb_read_failure_saves_interruption_and_can_reconnect(window,monkeypatc
     assert window.session.results['uart.j7.rx'].state=='cancelled'
     assert window.session.results['uart.j7.rx'].code==1010
     identify(window)
+    window.cycle.handle(Frame(2, 2, 0, {'id': window.cycle.stop_id, 'ok': True}))
     assert window.start_button.isEnabled()
 
 

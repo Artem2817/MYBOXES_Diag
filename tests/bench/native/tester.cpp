@@ -37,7 +37,8 @@ void ack() {
  char j[150]; snprintf(j,sizeof(j),"{\"uid\":\"DUT1\",\"id\":%u,\"ok\":true}",active.nonce); inject(j,2);
 }
 void start(const char *test) {
- bench::Command c; c.id=19; strcpy(c.op,"run"); strcpy(c.profile,"v2"); strcpy(c.test,test); command(c);
+ static uint32_t request=18;
+ bench::Command c; c.id=++request; c.nonce=pc_session; strcpy(c.op,"run"); strcpy(c.profile,"v2"); strcpy(c.test,test); command(c);
 }
 void pwm_sample(bool jitter=false) {
  pwm.pulses=8; pwm.periods=7; pwm.width_sum=8*pwm_width(); pwm.period_sum=7*20000;
@@ -52,6 +53,7 @@ int main(int argc,char **argv) {
  setup(); dut_connected=true; dut_can_evidence=true; strcpy(dut_uid,"DUT1"); strcpy(dut_profile,"v2"); last_peer=fake_ms;
  const char *s=argv[1];
  if(!strcmp(s,"serve")) { dut_connected=false; dut_uid[0]=0; return native_serve(); }
+ dut_attempt_sync=true; pc_session=1;
  if(!strcmp(s,"uart_noise") || !strcmp(s,"uart_valid") || !strcmp(s,"uart_extra")) {
   start("uart.j13.rx"); ack(); if(!strcmp(s,"uart_noise")) ports[1]->rx.push_back(0xff);
   for(auto b:active.pattern) { ports[1]->rx.push_back(b); }
@@ -59,6 +61,8 @@ int main(int argc,char **argv) {
   measurement(); fake_ms+=20; measurement();
  } else if(!strcmp(s,"handoff_half")) {
   start("uart.j13.rx"); ack(); for(auto b:active.pattern) ports[1]->rx.push_back(b); measurement(); fake_ms+=20; measurement();
+  char stopped[100]; snprintf(stopped,sizeof(stopped),"{\"id\":%lu,\"ok\":true,\"uid\":\"DUT1\"}",(unsigned long)cleanup.peer_id);
+  inject(stopped,2);
   usb->tx.clear(); start("uart.j14.tx");
  } else if(!strcmp(s,"uart_tx_valid") || !strcmp(s,"uart_tx_badcrc") || !strcmp(s,"uart_tx_early")) {
   start("uart.j13.tx"); if(strcmp(s,"uart_tx_early")) ack();
@@ -78,9 +82,9 @@ int main(int argc,char **argv) {
    char j[300]; snprintf(j,sizeof(j),"{\"uid\":\"DUT1\",\"id\":%u,\"event\":\"peer_result\",\"test\":\"can.1\",\"state\":\"failed\",\"code\":2105}",active.nonce); inject(j);
   } else if(!strcmp(s,"can_proof_timeout")) { fake_ms+=8001; measurement(); }
  } else if(!strcmp(s,"pwm_challenge") || !strcmp(s,"pwm_jitter")) {
-  start("pwm.1"); const auto first=active.nonce; ack(); fake_ms+=100; measurement();
+  start("pwm.1"); const auto first=pwm_width(); ack(); fake_ms+=100; measurement();
   pwm_sample(!strcmp(s,"pwm_jitter"));
-  if(!strcmp(s,"pwm_challenge") && active.nonce!=bench::pwm_second_nonce(first)) return 4;
+  if(!strcmp(s,"pwm_challenge") && pwm_width()==first) return 4;
  } else if(!strcmp(s,"pwm_peer_forgery")) { start("pwm.1"); peer_pass(); }
  else if(!strcmp(s,"i2c_noexchange") || !strcmp(s,"i2c_valid")) {
   start("i2c.j5");

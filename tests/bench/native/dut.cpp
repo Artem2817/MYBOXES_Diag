@@ -29,7 +29,7 @@ bool DutHardware::start_sd(uint32_t) { fake_job=true; return true; }
 bool DutHardware::job_result(uint16_t &code,uint32_t &evidence) { if(!fake_job_done) return false; code=fake_code; evidence=fake_evidence; fake_job=fake_job_done=false; return true; }
 bool DutHardware::job_busy() { return fake_job; }
 void DutHardware::cancel_job() { fake_job_done=false; }
-uint16_t DutHardware::i2c_exchange(bool,uint32_t) { return 0; }
+uint16_t DutHardware::i2c_exchange(bool,uint32_t,I2cTrace &trace) { trace.scl=trace.sda=true; return 0; }
 bool DutHardware::can_prepare(uint8_t,uint32_t) { return true; }
 uint16_t DutHardware::can_echo(uint8_t,uint32_t) { return fake_can_error; }
 bool DutHardware::can_evidence(uint8_t,uint32_t &received,uint32_t &confirmed) { received=confirmed=3; return fake_can_ready; }
@@ -55,6 +55,16 @@ int main(int argc,char **argv) {
   memset(outer+8,0,8); memcpy(outer+16,inside,a+b); memset(outer+16+a+b,0,4);
   for(size_t i=0;i<a+b+20;i++) ports[5]->rx.push_back(outer[i]); loop();
   if(work.mode!=Mode::Idle) return 21;
+ } else if(!strcmp(scenario,"stop_worker_busy")) {
+  call("{\"id\":33,\"op\":\"run\",\"test\":\"sd.rw\",\"profile\":\"v2\",\"nonce\":33}");
+  ports[5]->tx.clear();
+  streamed=fake_ms;
+  call("{\"id\":44,\"op\":\"stop\"}");
+  loop();
+  if(work.mode!=Mode::Idle || !ports[5]->tx.empty() || !stop_ack_id) return 26;
+  fake_job=false;
+  loop();
+  if(stop_ack_id || ports[5]->tx.empty()) return 27;
  } else if(!strcmp(scenario,"uart_rx_good") || !strcmp(scenario,"uart_rx_noise") || !strcmp(scenario,"uart_rx_extra")) {
   call("{\"id\":33,\"op\":\"uart_receive\",\"test\":\"uart.j13.tx\",\"port\":1,\"nonce\":33}");
   if(!strcmp(scenario,"uart_rx_noise")) ports[1]->rx.push_back(0xff);
@@ -63,6 +73,8 @@ int main(int argc,char **argv) {
   advance(); fake_ms+=20; advance();
  } else if(!strcmp(scenario,"uart_tx_timing")) {
   call("{\"id\":33,\"op\":\"uart_send\",\"test\":\"uart.j13.rx\",\"port\":1,\"nonce\":33}");
+  fake_ms+=80; advance(); if(!ports[1]->tx.empty()) return 3;
+  call("{\"id\":33,\"op\":\"trigger\",\"nonce\":33}");
   advance(); fake_ms+=29; advance(); if(!ports[1]->tx.empty()) return 3;
   fake_ms++; advance(); if(ports[1]->tx.size()!=64) return 4;
  } else if(!strcmp(scenario,"bad_profile")) call("{\"id\":33,\"op\":\"run\",\"test\":\"imu.0.identity\",\"profile\":\"v1\",\"nonce\":33}");

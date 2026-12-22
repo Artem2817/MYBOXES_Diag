@@ -10,6 +10,11 @@ struct DutSample {
     float accel[3]{}, gyro[3]{}, temperature=0, pressure=0;
 };
 
+struct I2cTrace {
+    const char *stage = "idle_levels";
+    bool scl = false, sda = false;
+};
+
 class DutHardware {
 public:
     DutSample imu, baro, imu_secondary, baro_secondary;
@@ -21,6 +26,7 @@ public:
     uint32_t rc_frames=0, rc_last_ms=0;
     uint8_t rc_channels=0;
     float adc[4]{};
+    float adc_raw[4]{};
     uint32_t adc_count=0, adc_ms=0;
     float heat_target=40, heat_output=0;
     volatile uint16_t heat_fault=0;
@@ -35,6 +41,7 @@ public:
     void indicator(uint8_t pin, uint32_t duration);
     bool safety_pressed();
     bool heater(bool manual, uint32_t duration);
+    bool heater_active() const { return heating; }
     bool heater_is_off();
     bool imu_check(uint8_t index=0);
     bool baro_check(uint8_t index=0);
@@ -44,7 +51,7 @@ public:
     bool job_result(uint16_t &code, uint32_t &evidence);
     bool job_busy();
     void cancel_job();
-    uint16_t i2c_exchange(bool gps2, uint32_t nonce);
+    uint16_t i2c_exchange(bool gps2, uint32_t nonce, I2cTrace &trace);
     bool can_prepare(uint8_t channel, uint32_t baud);
     uint16_t can_echo(uint8_t channel, uint32_t nonce);
     bool can_evidence(uint8_t channel, uint32_t &received, uint32_t &confirmed);

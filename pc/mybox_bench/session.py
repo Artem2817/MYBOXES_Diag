@@ -19,6 +19,14 @@ LABELS = {'not_tested': 'Не проверено', 'running': 'Проверяе�
           'unavailable': 'Недоступно', 'cancelled': 'Остановлено', 'skipped': 'Пропущено'}
 
 
+def result_label(result):
+    if result.evidence.get('not_connected'):
+        return 'Пропущено — не подключено'
+    if result.evidence.get('i2c4_scl_unconfirmed'):
+        return 'Не выполнялся — подтяжка SCL R20'
+    return LABELS[result.state]
+
+
 @dataclass
 class Result:
     state: str = 'not_tested'
@@ -41,6 +49,7 @@ class Session:
         self.dut = None
         self.telemetry = {}
         self.scope = 'physical_bench'
+        self.source_version = VERSION
         self.configure(profile)
 
     def configure(self, profile, *, keep_dut=False):
@@ -57,6 +66,7 @@ class Session:
         self.created = datetime.now(timezone.utc).isoformat()
         self.events = []
         self.telemetry = {}
+        self.setup = {}
 
     def log(self, event, **fields):
         self.events.append({'at': datetime.now(timezone.utc).isoformat(), 'event': event, **fields})
@@ -122,6 +132,14 @@ class Session:
             fresh = fresh and body['sample_count'] == item['counter'] and self.clock() - item['changed'] < max_age
         return body, fresh
 
+    def command_fresh(self, sensor, max_age=1):
+        item = self.telemetry.get(sensor)
+        if not item or self.clock() - item['received'] >= max_age:
+            return False
+        if type(item['body'].get('command_ms')) is int:
+            return True
+        return self.readings(sensor, max_age)[1]
+
     def totals(self):
         counts = {state: 0 for state in LABELS}
         for result in self.results.values():
@@ -130,13 +148,14 @@ class Session:
         return counts
 
     def report(self):
-        return {'schema': 1, 'version': VERSION, 'scope': self.scope, 'session_id': self.session_id,
+        return {'schema': 1, 'version': self.source_version, 'scope': self.scope, 'session_id': self.session_id,
                 'created': self.created, 'profile': self.profile, 'tester': self.tester, 'dut': self.dut,
+                'setup': self.setup,
                 'results': {k: asdict(v) for k, v in self.results.items()}, 'summary': self.totals(),
                 'diagnostics': {test.id: explain(test, self.results[test.id], self.profile) for test in self.tests
                                 if self.results[test.id].state in ('failed', 'manual_failed', 'blocked', 'cancelled')},
                 'telemetry': {k: v['body'] for k, v in self.telemetry.items()}, 'events': self.events,
-                'adc_scope': 'live_voltage_only_no_automatic_verdict'}
+                'adc_scope': 'profile_conversion_when_confirmed_no_automatic_verdict'}
 
     def save(self, parent):
         dest = Path(parent) / self.session_id
@@ -147,20 +166,42 @@ class Session:
         return dest
 
     def html_report(self):
+        def display(value):
+            return escape(str(value)) if value is not None and value != '' else '—'
+
         rows = []
         for test in self.tests:
             r = self.results[test.id]
-            rows.append('<tr>' + ''.join('<td>' + escape(str(x)) + '</td>' for x in
-                        (test.title, LABELS[r.state], r.code or '—', recovery_text(test, r, self.profile), r.expected, r.actual, r.origin,
-                         r.stage, direction_label(r.direction), json.dumps(r.evidence, ensure_ascii=False))) + '</tr>')
+            info = explain(test, r, self.profile)
+            items = [('Узел', info['node']), ('Источник', info['source']), ('Этап', info['stage']),
+                     ('Направление', info['direction']), ('Ожидалось', info['expected']), ('Измерено', info['actual']),
+                     ('Вывод', info['conclusion']), ('Другие возможные причины', info['alternatives']),
+                     ('Как различить', info['distinguish']), ('Оператору', '\n'.join(info['checks'])),
+                     ('Исходные поля', json.dumps(r.evidence, ensure_ascii=False, indent=2))]
+            fields = ''.join(f'<dt>{display(name)}</dt><dd>{display(value)}</dd>' for name, value in items if value)
+            rows.append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
+                        f'</td><td>{display(r.code or "—")}</td><td>{display(info["summary"] or r.detail)}'
+                        f'<details><summary>Подробности</summary><p>{display(r.detail)}</p><dl>{fields}</dl></details></td></tr>')
         title = 'MYBOX DIAG · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
         html = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>' + escape(title) + '</title>'
-        html += '<style>body{font:15px system-ui;margin:32px;color:#17202b}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left;white-space:pre-wrap}th{background:#e9eef4}</style>'
-        html += '<h1>' + escape(title) + '</h1><p>Область: ' + escape(self.scope) + '. ADC — только показания напряжений.</p>'
+        html += ('<style>body{font:15px system-ui;margin:32px auto;padding:0 20px;max-width:1180px;color:#17202b}'
+                 'table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left;vertical-align:top}'
+                 'thead th{background:#e9eef4}summary{cursor:pointer;color:#285b72}dt{font-weight:600}'
+                 'dd{margin:0 0 .45rem;white-space:pre-wrap}pre{white-space:pre-wrap}</style>')
+        html += (f'<h1>{display(title)}</h1><p>Область: {display(self.scope)}. Версия исходного прогона: '
+                 f'{display(self.source_version)}. Версия отчёта: {display(VERSION)}.</p>')
+        for label, identity in (('Тестер', self.tester), ('Проверяемая плата', self.dut)):
+            if identity:
+                html += f'<p>{label} · {display(identity.get("profile"))} · {display(identity.get("version"))} · сборка {display(identity.get("build_id"))}</p>'
         counts = self.totals()
         html += '<p>Проверено: %s; подтверждено оператором: %s; ошибок: %s; нет условий: %s; пропущено: %s; недоступно: %s.</p>' % (counts['passed'], counts['manual_passed'], counts['failed']+counts['manual_failed'], counts['blocked'], counts['skipped'], counts['unavailable'])
-        html += '<p>Сеанс: ' + escape(self.session_id) + '</p><table><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Подробности</th><th>Ожидалось</th><th>Получено</th><th>Источник</th><th>Этап</th><th>Направление</th><th>Измерения</th></tr>'
-        html += ''.join(rows) + '</table></html>'
+        html += '<p>Сеанс: ' + display(self.session_id) + '</p><table><thead><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Результат</th></tr></thead><tbody>'
+        timeline = [event for event in self.events if event.get('event') in
+                    ('operator_setup', 'dut_identity', 'dut_link', 'control_handoff', 'stop', 'stop_ack', 'dut_ready', 'stop_unconfirmed')]
+        html += ''.join(rows) + '</tbody></table>'
+        if timeline:
+            html += '<details><summary>Подготовка, связь и остановка</summary><pre>' + display(json.dumps(timeline, ensure_ascii=False, indent=2)) + '</pre></details>'
+        html += '</html>'
         return html
 
 
@@ -176,15 +217,29 @@ class Cycle:
         self.awaiting_confirmation = False
         self.confirmation_id = None
         self.confirmation_answer = None
+        self.stop_id = None
+        self.stop_deadline = 0
+        self.stop_problem = ''
+        self.full_run = False
 
     @property
     def busy(self):
         return self.current is not None
 
     def start(self, ids=None):
-        if self.busy:
+        if self.busy or self.stop_problem:
             return
+        self.full_run = ids is None
         self.queue = [key for key in (ids or self.session.by_id) if self.session.by_id[key].method != 'unavailable']
+        control = (self.session.dut or {}).get('control_uart')
+        main = 'j7' if self.session.profile == 'v1' else 'j13'
+        if control in (1, 5):
+            service, spare = (main, 'j14') if control == 1 else ('j14', main)
+            reserve = [f'uart.{spare}.{direction}' for direction in ('tx', 'rx')]
+            if self.full_run and control == 1:
+                self.queue = self.queue[:2] + reserve + [key for key in self.queue[2:] if key not in reserve]
+            elif not self.full_run and len(self.queue) == 1 and self.queue[0].startswith(f'uart.{service}.'):
+                self.queue = reserve + self.queue
         self._next()
 
     def _next(self):
@@ -195,17 +250,43 @@ class Cycle:
         while self.queue:
             key = self.queue.pop(0)
             test = self.session.by_id[key]
+            i2c4_confirmed = self.session.setup.get('i2c4_scl_confirmed') is True
+            if self.full_run and self.session.profile == 'v2' and key == 'i2c.j11' and not i2c4_confirmed:
+                self.session.set_result(key, 'skipped', detail='У Mini 1.2 не установлена подтяжка SCL R20. Доработка не подтверждена.',
+                                        origin='operator', evidence={'i2c4_scl_unconfirmed': True})
+                continue
+            missing = self._missing_equipment(key)
+            if missing:
+                self.session.set_result(key, 'skipped', detail=f'{missing}: оператор указал отсутствие',
+                                        origin='operator', evidence={'not_connected': True})
+                continue
+            all_i2c = self.session.profile == 'v2' and self.session.setup.get('all_i2c') is True
+            if all_i2c and key == 'i2c.j4':
+                self.session.set_result(key, 'skipped', detail='Отдельная ветвь не изолирована. См. результат общей шины I²C2.',
+                                        origin='pc', evidence={'shared_i2c2': True})
+                continue
             if test.needs_dut and not self.session.dut and key != 'dut.identity':
                 self.session.set_result(key, 'blocked', 1003, 'Нет идентифицированной проверяемой платы')
                 continue
             self.current = key
-            if test.method in ('prepare', 'manual'):
+            connected_i2c = all_i2c and (key == 'i2c.j5' or key == 'i2c.j11' and i2c4_confirmed)
+            if test.method in ('prepare', 'manual') and not connected_i2c:
                 self.waiting_manual = True
                 self.session.set_result(key, 'needs_action', 9002, test.prompt, origin='operator_required')
             else:
                 self._run()
             break
         self.changed()
+
+    def _missing_equipment(self, key):
+        setup = self.session.setup
+        if setup.get('sd') is False and key in ('sd.rw', 'stress.combined'):
+            return 'microSD'
+        if setup.get('pwm') is False and key.startswith('pwm.'):
+            return 'Коса PWM'
+        if setup.get('rcin') is False and key.startswith('rcin.'):
+            return 'Кабель RCIN'
+        return ''
 
     def _run(self):
         test = self.session.by_id[self.current]
@@ -238,9 +319,9 @@ class Cycle:
             return
         request_id = self.send('manual', test=test.id, answer=answer)
         if type(request_id) is not int or request_id <= 0:
-            self.send('stop')
+            self._request_stop()
             self.session.set_result(test.id, 'blocked', 1005, 'Подтверждение не доставлено тестеру; повторите шаг')
-            self._next()
+            self._reset_current()
             return
         self.confirmation_id, self.confirmation_answer = request_id, answer
         self.confirmation_deadline = self.session.clock() + 3
@@ -250,17 +331,37 @@ class Cycle:
     def skip(self):
         if self.current and self.waiting_manual:
             key = self.current
-            self.send('stop')
+            if self.awaiting_confirmation:
+                self._request_stop()
             self.session.set_result(key, 'skipped', 9002, 'Шаг пропущен оператором', origin='operator')
-            self._next()
+            if self.stop_problem:
+                self._reset_current()
+            else:
+                self._next()
 
     def handle(self, frame):
         body = frame.body
+        if frame.kind == 2 and self.stop_id and body.get('id') == self.stop_id:
+            self.session.log('stop_ack', request_id=self.stop_id, ok=body.get('ok') is True, code=body.get('code', 0))
+            self.stop_id = None
+            if body.get('ok') is True:
+                self.stop_problem = ''
+                self._next()
+            else:
+                self.queue.clear()
+                self.stop_problem = body.get('detail') or 'Остановка не подтверждена. Нажмите «Стоп» ещё раз.'
+                self.changed()
+            return
+        if frame.kind == 3 and body.get('event') == 'stop_unconfirmed':
+            self.session.log('stop_unconfirmed', code=body.get('code', 1005))
+            self.queue.clear()
+            self.stop_problem = 'Остановка проверяемой платы не подтверждена. Нажмите «Стоп» ещё раз.'
+            self.changed()
         if not self.current:
             return
         if self.confirmation_id and frame.kind == 2 and type(body.get('id')) is int and body['id'] == self.confirmation_id:
             if body.get('ok') is not True:
-                self.send('stop')
+                self._request_stop()
                 self.session.set_result(self.current, 'blocked', 1006, 'Тестер не принял подтверждение; повторите шаг')
             else:
                 answer = self.confirmation_answer
@@ -269,7 +370,10 @@ class Cycle:
                                 code=9002 if answer == 'skip' else 0, origin='operator',
                                 detail='Шаг пропущен оператором' if answer == 'skip' else 'Наблюдение оператора; подтверждение принято тестером')
                 self.session.set_result(self.current, **previous)
-            self._next()
+            if self.stop_problem:
+                self._reset_current()
+            else:
+                self._next()
             return
         if frame.kind == 2 and type(body.get('id')) is int and body.get('id') == self.pending_id and not body.get('ok', False):
             self.session.set_result(self.current, 'blocked', body.get('code', 1006), body.get('detail', 'Команда отклонена'))
@@ -286,9 +390,18 @@ class Cycle:
             # A manual result can only come from the explicit operator action.
             if state.startswith('manual_') or state not in TERMINAL | {'needs_action'}:
                 return
+            if self.current == 'i2c.j5' and self.session.profile == 'v2' and self.session.setup.get('all_i2c') is True:
+                body = {**body, 'detail': 'Общая шина I²C2 через параллельные выводы I²C2 и GPS1. '
+                                           'Раздельный результат по кабелям не получен. ' + body.get('detail', ''),
+                        'evidence': {**(body.get('evidence') or {}), 'shared_i2c2': True}}
             self.session.set_result(self.current, state, body.get('code', 0), body.get('detail', ''),
                                     body.get('expected'), body.get('actual'), body.get('origin', 'tester'), body.get('duration_ms', 0),
                                     body.get('stage', ''), body.get('direction', ''), body.get('evidence'))
+            if (state == 'blocked' and body.get('code') == 1005 and body.get('origin') == 'tester'
+                    and body.get('detail') == 'Потеря служебной связи с проверяемой платой'):
+                # The tester emits the terminal result before the link event.
+                # Do not send the next physical command in this interval.
+                self.queue.clear()
             if state == 'needs_action':
                 if self.session.by_id[self.current].method != 'manual':
                     self.session.set_result(self.current, 'blocked', 9002, 'Нужна внешняя проверка, автоматический результат не получен')
@@ -303,22 +416,40 @@ class Cycle:
                 self._next()
 
     def tick(self):
+        if self.stop_id and self.session.clock() > self.stop_deadline:
+            self.stop_id = None
+            self.queue.clear()
+            self.stop_problem = 'Ответ на остановку не получен. Нажмите «Стоп» ещё раз.'
+            self.changed()
         if self.current and self.confirmation_id and self.session.clock() > self.confirmation_deadline:
-            self.send('stop')
+            self._request_stop()
             self.session.set_result(self.current, 'blocked', 1006, 'Нет ответа тестера на подтверждение; повторите шаг')
-            self._next()
+            self._reset_current()
         elif self.current and (self.awaiting or self.awaiting_confirmation) and self.session.clock() > self.deadline:
             key = self.current
-            self.send('stop')
+            self._request_stop()
             self.session.set_result(key, 'blocked', 9002 if self.awaiting_confirmation else 1006,
                                     'Окно ручной проверки истекло; повторите шаг' if self.awaiting_confirmation else 'Истёк срок проверки; результат не получен')
-            self._next()
+            self._reset_current()
 
     def stop(self, detail='Остановлено оператором', *, code=0, stage=''):
-        self.send('stop')
+        self._request_stop()
         if self.current:
             self.session.set_result(self.current, 'cancelled', code=code, detail=detail, origin='pc', stage=stage)
         self.queue = []
+        self._reset_current()
+
+    def _request_stop(self):
+        request = self.send('stop')
+        self.stop_id = request if type(request) is int and request > 0 else None
+        self.session.log('stop', request_id=self.stop_id)
+        self.stop_deadline = self.session.clock() + 3
+        self.stop_problem = ('Ожидание подтверждения остановки…' if self.stop_id else
+                             'Команда остановки не отправлена. Нажмите «Стоп» ещё раз.')
+        if not self.stop_id:
+            self.queue.clear()
+
+    def _reset_current(self):
         self.current = None
         self.pending_id = None
         self.confirmation_id = self.confirmation_answer = None

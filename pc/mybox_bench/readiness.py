@@ -2,8 +2,8 @@
 from .catalog import PROFILES
 from .labels import service_ports
 
-TESTER_VERSION = '0.3.5'
-DUT_VERSION = '0.3.4'
+TESTER_VERSION = '0.3.6'
+DUT_VERSION = '0.3.5'
 
 
 def tester_problem(info):
@@ -14,6 +14,8 @@ def tester_problem(info):
         return 'Нужна прошивка V2-тестера с протоколом MBX3.'
     if info.get('version') != TESTER_VERSION:
         return f'Тестер: HEX {info.get("version", "не указана")}. Установите проверенную версию {TESTER_VERSION}.'
+    if info.get('attempt_sync') is not True:
+        return 'Тестер: этот HEX не поддерживает подтверждение остановки и синхронизацию попыток.'
     return ''
 
 
@@ -29,6 +31,8 @@ def dut_problem(info, profile):
         return f'Плата: HEX {info.get("version", "не указана")}. Установите DUT {DUT_VERSION} для {PROFILES[profile]}.'
     if info.get('can_evidence') is not True:
         return 'DUT не подтверждает поддержку доказательств CAN. Заново проверьте загруженный DUT HEX.'
+    if info.get('attempt_sync') is not True:
+        return 'Проверяемая плата: этот HEX не поддерживает подтверждение остановки и синхронизацию попыток.'
     return ''
 
 

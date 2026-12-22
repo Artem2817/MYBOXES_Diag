@@ -5,18 +5,33 @@ import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'pc'))
 from mybox_bench.catalog import tests_for as catalog
 from mybox_bench.session import Result, Session
-from mybox_bench.diagnosis import explain, recovery_text
-from mybox_bench.readiness import start_problem
+from mybox_bench.diagnosis import error_catalog, explain, recovery_text
+from mybox_bench.readiness import DUT_VERSION, TESTER_VERSION, start_problem
 
 
 @pytest.mark.parametrize('profile',['v1','v2','v2_vib'])
-def test_published_firmware_pair_is_compatible_for_every_profile(profile):
+def test_synchronized_firmware_pair_is_required_for_every_profile(profile):
     s=Session(profile)
-    s.tester=dict(role='tester',profile='v2_tester',version='0.3.5',protocol=3)
-    s.dut=dict(role='dut',profile=profile,version='0.3.4',protocol=3,can_evidence=True)
+    s.tester=dict(role='tester',profile='v2_tester',version=TESTER_VERSION,protocol=3)
+    s.dut=dict(role='dut',profile=profile,version=DUT_VERSION,protocol=3,can_evidence=True)
+    assert 'синхронизацию попыток' in start_problem(s)
+    s.tester['attempt_sync'] = True
+    assert 'синхронизацию попыток' in start_problem(s)
+    s.dut['attempt_sync'] = True
     assert not start_problem(s)
     s.dut['profile']='v1' if profile!='v1' else 'v2'
     assert 'Выберите ревизию' in start_problem(s)
+
+
+@pytest.mark.parametrize('code', [*error_catalog(), 8999])
+def test_every_code_has_a_distinguishing_check_or_unknown_fallback(code):
+    test = next(test for test in catalog('v2') if test.id == 'tester.usb')
+    result = Result(state='failed', code=code, detail='Первичные данные', stage='prepare')
+    info = explain(test, result, 'v2')
+    assert info['expected'] and info['distinguish'] and info['conclusion']
+    assert info['observed'] == 'Первичные данные' and info['stage'] == 'prepare'
+    if code == 8999:
+        assert 'Неизвестный' in info['summary']
 
 
 @pytest.mark.parametrize('profile,pin',[('v1',15),('v2',14),('v2_vib',14)])

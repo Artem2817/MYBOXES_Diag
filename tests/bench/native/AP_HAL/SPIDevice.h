@@ -73,7 +73,7 @@ public:
  SPIDevice imu,osd,imu88,imu70;
  SPIDevice *get_device_ptr(const char *name) { return !strcmp(name,"imu_main")?&imu:!strcmp(name,"osd")?&osd:!strcmp(name,"icm42688_1")?&imu88:!strcmp(name,"imu_isolated")?&imu70:nullptr; }
 };
-class AnalogSource { public: float value=0; float voltage_latest() { return value; } };
+class AnalogSource { public: float value=0; float voltage_latest() { return value; } float read_latest() { return value; } };
 class AnalogIn { public: AnalogSource channels[16]; AnalogSource *channel(uint8_t p) { return &channels[p]; } };
 class RCOutput {
 public:

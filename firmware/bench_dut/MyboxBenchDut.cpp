@@ -28,15 +28,19 @@ struct Work {
     Mode mode=Mode::Idle;
     uint32_t id=0, nonce=0, started=0, deadline=0, due=0, count=0, errors=0, rc_base=0, stable=0;
     uint32_t count1=0,baro_count1=0;
+    uint32_t duration=0;
     uint8_t port=0, channel=0, received=0;
     uint8_t sensor_index=0;
-    bool level=false, announced=false, safety_initial=false, safety_changed=false;
+    bool level=false, announced=false, triggered=false, safety_initial=false, safety_changed=false;
     char test[48]{};
     uint8_t pattern[64]{};
     float baseline=0;
 } work;
 struct Pending { uint8_t port=0,kind=0; char body[bench::MAX_PAYLOAD+1]{}; } pending[4];
 uint8_t pending_count=0;
+uint32_t stop_ack_id=0;
+uint8_t stop_ack_port=0;
+uint32_t last_attempt=0;
 
 bool write_frame(uint8_t port,uint8_t kind,const char *body) {
     if(port>5 || !ports[port]) return false;
@@ -74,10 +78,26 @@ void result(const char *state,uint16_t code,const char *detail,const char *expec
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.4\",\"build_id\":\"%s\",\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.5\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
+
+bool start_heater(bool manual, uint32_t duration) {
+    const auto &s=hw.heat_sample();
+    const uint32_t age=AP_HAL::millis()-s.last_ms;
+    if(hw.heater(manual,duration)) { return true; }
+    const char *reason=!s.configured || !s.count ? "Нет действительного измерения температуры" :
+                       age>250 ? "Температура не обновилась за 250 мс" :
+                       !isfinite(s.temperature) ? "Температура не является конечным числом" :
+                       s.temperature>42 ? "Температура выше 42 C при запуске нагрева" :
+                       s.temperature<0 ? "Температура ниже 0 C при запуске нагрева" : "Нагрев не разрешён";
+    char actual[120];
+    snprintf(actual,sizeof(actual),"imu=%u; temperature_c=%.2f; age_ms=%lu; sample_count=%lu",
+             profile::HEAT_IMU,(double)s.temperature,(unsigned long)age,(unsigned long)s.count);
+    result("blocked",3105,reason,"configured IMU; sample age <=250 ms; start temperature 0..42 C",actual);
+    return false;
+}
 
 void run(const bench::Command &c) {
     stop(); work.id=c.id; work.nonce=c.nonce; work.started=AP_HAL::millis(); work.deadline=work.started+6000;
@@ -86,8 +106,14 @@ void run(const bench::Command &c) {
     if(!profile::HEATER && !strncmp(c.test,"heater.",7)) { result("unavailable",9002,"На V1 нет штатного подогрева"); return; }
     if(!strncmp(c.test,"i2c.",4)) {
         if(strcmp(c.test,"i2c.j4") && strcmp(c.test,"i2c.j5") && strcmp(c.test,"i2c.j11")) { result("unavailable",9002,"Неизвестный разъём I2C"); return; }
-        const uint16_t code=hw.i2c_exchange(!strcmp(c.test,"i2c.j11"),c.nonce);
-        result(code?"failed":"passed",code,code?"I2C: обмен с тестером не подтверждён":"I2C: ID, задание и запись/чтение подтверждены"); return;
+        const bool gps2=!strcmp(c.test,"i2c.j11");
+        I2cTrace trace;
+        const uint16_t code=hw.i2c_exchange(gps2,c.nonce,trace);
+        char actual[120];
+        snprintf(actual,sizeof(actual),"bus=I2C%u; address=0x42; stage=%s; idle_scl=%u; idle_sda=%u",
+                 gps2 && !profile::V1 ? 4U : 2U,trace.stage,unsigned(trace.scl),unsigned(trace.sda));
+        result(code?"failed":"passed",code,code?"I2C: обмен с тестером не подтверждён":"I2C: ID, задание и запись/чтение подтверждены",
+               "idle SCL/SDA high; header and 4 nonce bytes",actual); return;
     }
     if(!strncmp(c.test,"imu.",4) || !strncmp(c.test,"baro.",5)) {
         const bool imu=c.test[0]=='i'; const unsigned p=imu?4:5;
@@ -128,7 +154,7 @@ void run(const bench::Command &c) {
     if(!strcmp(c.test,"ram.scratch")) { const bool ok=hw.ram_check(); result(ok?"passed":"failed",ok?0:3702,"RAM: выделенный участок, адресный и бегущий битовый шаблон"); return; }
     if(!strcmp(c.test,"osd.register")) { const bool ok=hw.osd_register(); result(ok?"passed":"failed",ok?0:3201,"OSD: запись и чтение VM0 с восстановлением"); return; }
     if(!strcmp(c.test,"heater.warmup")) {
-        if(!fresh(hw.heat_sample(),work.started,250) || !hw.heater(false,225000)) { result("blocked",3105,"Нет свежей температуры выбранной для подогрева IMU"); return; }
+        if(!start_heater(false,225000)) { return; }
         work.mode=Mode::Heat; work.deadline=work.started+225000; work.baseline=hw.heat_sample().temperature; return;
     }
     if(!strcmp(c.test,"heater.off")) {
@@ -138,7 +164,7 @@ void run(const bench::Command &c) {
     if(!strcmp(c.test,"osd.video")) {
         if(!hw.osd_pattern(c.nonce)) { result("failed",3201,"OSD: не удалось вывести рисунок"); return; }
     } else if(!strcmp(c.test,"heater.current")) {
-        if(!hw.heater(true,30000)) { result("blocked",3105,"Нет безопасной обратной связи температуры"); return; }
+        if(!start_heater(true,30000)) { return; }
     } else if(!strcmp(c.test,"pwm.14.manual") && profile::V1) {
         if(!hw.pwm(14,1500,30000)) { result("failed",2301,"Не удалось включить PWM14"); return; }
     } else if(!strcmp(c.test,"led.visual")) hw.indicator(91,30000);
@@ -153,6 +179,7 @@ void run(const bench::Command &c) {
 void command(uint8_t port,const bench::Command &c) {
     const uint32_t now=AP_HAL::millis();
     if(!strcmp(c.op,"info")) {
+        if(!connected && port!=0) { last_attempt=0; }
         if(port!=0 && (!connected || (work.mode==Mode::Idle && (port==1 || port==5)))) { control=port; connected=true; }
         if(port==control && port!=0) { last_link=now; hw.heartbeat(); }
         info(port,c.id); return;
@@ -161,19 +188,37 @@ void command(uint8_t port,const bench::Command &c) {
     if(!connected || port!=control) { ack(port,c.id,false,1005); return; }
     last_link=now; hw.heartbeat();
     if(!strcmp(c.op,"ping")) { ack(port,c.id,true); return; }
-    if(!strcmp(c.op,"stop")) { stop(); ack(port,c.id,true); return; }
+    if(!strcmp(c.op,"trigger")) {
+        if(c.id!=c.nonce || c.nonce!=work.nonce || work.triggered ||
+           (work.mode!=Mode::UartTx && work.mode!=Mode::Pwm)) { return; }
+        work.triggered=true;
+        if(work.mode==Mode::Pwm) {
+            if(!hw.pwm(work.channel,bench::pwm_width(work.nonce,work.channel),work.duration)) {
+                result("blocked",1001,"Не удалось включить выход PWM"); return;
+            }
+            work.deadline=now+work.duration;
+        }
+        return;
+    }
+    if(last_attempt && int32_t(c.id-last_attempt)<=0) { return; }
+    last_attempt=c.id;
+    if(!strcmp(c.op,"stop")) {
+        stop();
+        stop_ack_id=c.id;
+        stop_ack_port=port;
+        return;
+    }
     if(!strcmp(c.op,"set_control")) {
         if(c.port!=1 && c.port!=5) { ack(port,c.id,false,1001); return; }
         stop(); ack(port,c.id,true); control=c.port; return;
     }
+    if(!c.nonce || c.id!=c.nonce) { ack(port,c.id,false,1007); return; }
     if(hw.job_busy()) { ack(port,c.id,false,1006); return; }
     if(!strcmp(c.op,"run")) {
-        if(!c.nonce || c.id!=c.nonce) { ack(port,c.id,false,1007); return; }
         ack(port,c.id,true); run(c); return;
     }
     stop(); work.id=c.id; work.nonce=c.nonce; work.started=now; work.deadline=now+5000;
     strncpy(work.test,c.test,sizeof(work.test)-1);
-    if(!c.nonce || c.id!=c.nonce) { ack(port,c.id,false,1007); stop(); return; }
     if(!strcmp(c.op,"uart_send") || !strcmp(c.op,"uart_receive") || !strcmp(c.op,"flow_step")) {
         if(c.port<1 || c.port>5 || c.port==control || c.baud!=115200) { ack(port,c.id,false,1001); stop(); return; }
         work.port=c.port; ports[c.port]->begin(115200,512,512); ports[c.port]->discard_input(); parsers[c.port].used=0;
@@ -187,8 +232,8 @@ void command(uint8_t port,const bench::Command &c) {
             work.mode=tx?Mode::UartTx:Mode::UartRx; work.due=now+30;
         }
     } else if(!strcmp(c.op,"prepare_pwm")) {
-        if(c.channel<1 || c.channel>13 || c.duration_ms<300 || c.duration_ms>2000 || !hw.pwm(c.channel,bench::pwm_width(c.nonce,c.channel),c.duration_ms)) { ack(port,c.id,false,1001); stop(); return; }
-        work.channel=c.channel; work.mode=Mode::Pwm; work.deadline=now+c.duration_ms;
+        if(c.channel<1 || c.channel>profile::OUTPUTS || c.duration_ms<300 || c.duration_ms>2000) { ack(port,c.id,false,1001); stop(); return; }
+        work.channel=c.channel; work.mode=Mode::Pwm; work.duration=c.duration_ms;
     } else if(!strcmp(c.op,"prepare_can")) {
         if(c.channel<1 || c.channel>2 || c.baud!=500000 || !hw.can_prepare(c.channel,c.baud)) { ack(port,c.id,false,2101); stop(); return; }
         work.channel=c.channel; work.mode=Mode::Can; snprintf(work.test,sizeof(work.test),"can.%u",unsigned(c.channel));
@@ -205,7 +250,10 @@ void advance() {
     if(int32_t(now-work.deadline)>=0) {
         if(work.mode==Mode::Manual && work.announced) { result("blocked",9002,"30-секундное окно наблюдения истекло; повторите проверку"); return; }
         if(work.mode==Mode::Rcin) { result("failed",hw.rc_frames==work.rc_base?2401:2402,"RCIN: заданные кадры не получены за время проверки"); return; }
-        if(work.mode==Mode::UartRx) { result("failed",2001,"UART: не получены все 64 байта задания"); return; }
+        if(work.mode==Mode::UartRx) {
+            char extra[32]; snprintf(extra,sizeof(extra),",\"bytes\":%u",unsigned(work.received));
+            result("failed",2001,"UART: не получены все 64 байта задания","64 challenge bytes","",extra); return;
+        }
         if(work.mode==Mode::Safety) { result("failed",3503,work.channel==0?"Safety: вход не перешёл в отпущенное состояние":work.channel==1?"Safety: нажатие не зарегистрировано":"Safety: отпускание не зарегистрировано"); return; }
         result(work.mode==Mode::Heat?"failed":"blocked",work.mode==Mode::Heat?3104:1006,"Истёк срок проверки или воздействия"); return;
     }
@@ -220,13 +268,19 @@ void advance() {
         }
         for(unsigned i=0;i<128 && ports[work.port]->available();i++) {
             const int16_t b=ports[work.port]->read(); if(b<0) break;
-            if(uint8_t(b)!=work.pattern[work.received]) { result("failed",2002,"UART: неверный байт текущего задания"); return; }
+            if(uint8_t(b)!=work.pattern[work.received]) {
+                char actual[80],extra[32];
+                snprintf(actual,sizeof(actual),"index=%u; expected=0x%02X; actual=0x%02X",
+                         unsigned(work.received),unsigned(work.pattern[work.received]),unsigned(b));
+                snprintf(extra,sizeof(extra),",\"bytes\":%u",unsigned(work.received)+1U);
+                result("failed",2002,"UART: неверный байт текущего задания","64 challenge bytes",actual,extra); return;
+            }
             if(++work.received==64) {
                 work.due=now+20; return;
             }
         }
     } else if(work.mode==Mode::UartTx && !work.announced) {
-        if(pending_count || ports[control]->tx_pending()) return;
+        if(!work.triggered || pending_count || ports[control]->tx_pending()) return;
         work.announced=true; work.due=now+30;
     } else if(work.mode==Mode::UartTx && int32_t(now-work.due)>=0) {
         if(ports[work.port]->txspace()<64) return;
@@ -321,20 +375,24 @@ void telemetry() {
     const uint32_t now=AP_HAL::millis();
     for(unsigned i=0;i<profile::IMUS;i++) {
         const auto &s=hw.imu_at(i);
-        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"imu%u\",\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"accel_m_s2\":[%.5f,%.5f,%.5f],\"gyro_deg_s\":[%.5f,%.5f,%.5f],\"temperature_c\":%.3f}",uid,i,(unsigned long)s.last_ms,(unsigned long)s.count,fresh(s,now,250)?"true":"false",(double)s.accel[0],(double)s.accel[1],(double)s.accel[2],(double)s.gyro[0],(double)s.gyro[1],(double)s.gyro[2],(double)s.temperature);
+        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"imu%u\",\"sample_ms\":%lu,\"sample_count\":%lu,\"io_errors\":%lu,\"fresh\":%s,\"accel_m_s2\":[%.5f,%.5f,%.5f],\"gyro_deg_s\":[%.5f,%.5f,%.5f],\"temperature_c\":%.3f}",uid,i,(unsigned long)s.last_ms,(unsigned long)s.count,(unsigned long)s.errors,fresh(s,now,250)?"true":"false",(double)s.accel[0],(double)s.accel[1],(double)s.accel[2],(double)s.gyro[0],(double)s.gyro[1],(double)s.gyro[2],(double)s.temperature);
     }
     for(unsigned i=0;i<profile::BAROS;i++) {
         const auto &b=hw.baro_at(i);
-        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"baro%u\",\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"pressure_pa\":%.3f,\"temperature_c\":%.3f}",uid,i,(unsigned long)b.last_ms,(unsigned long)b.count,fresh(b,now,500)?"true":"false",(double)b.pressure,(double)b.temperature);
+        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"baro%u\",\"sample_ms\":%lu,\"sample_count\":%lu,\"io_errors\":%lu,\"fresh\":%s,\"pressure_pa\":%.3f,\"temperature_c\":%.3f}",uid,i,(unsigned long)b.last_ms,(unsigned long)b.count,(unsigned long)b.errors,fresh(b,now,500)?"true":"false",(double)b.pressure,(double)b.temperature);
     }
     if(profile::HEATER) {
         const auto &s=hw.heat_sample();
-        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"heater\",\"imu_instance\":%u,\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"target_c\":%.2f,\"temperature_c\":%.3f,\"output_percent\":%.1f,\"fault\":%u}",uid,profile::HEAT_IMU,(unsigned long)s.last_ms,(unsigned long)s.count,fresh(s,now,250)?"true":"false",(double)hw.heat_target,(double)s.temperature,(double)hw.heat_output,hw.heat_fault);
+        const bool active=hw.heater_active();
+        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"heater\",\"imu_instance\":%u,\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"command_ms\":%lu,\"heater_active\":%s,\"target_c\":%.2f,\"temperature_c\":%.3f,\"output_percent\":%.1f,\"fault\":%u}",uid,profile::HEAT_IMU,(unsigned long)s.last_ms,(unsigned long)s.count,fresh(s,now,250)?"true":"false",(unsigned long)now,active?"true":"false",(double)hw.heat_target,(double)s.temperature,active?(double)hw.heat_output:0.0,hw.heat_fault);
     }
     const char *names[]={"voltage","current","pressure","rssi"};
     for(unsigned i=0;i<4;i++) {
         if(!isfinite(hw.adc[i])) continue;
-        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"adc.%s\",\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"adc_voltage_v\":%.5f,\"timestamp_source\":\"hal_readout\"}",uid,names[i],(unsigned long)hw.adc_ms,(unsigned long)hw.adc_count,hw.adc_count && now-hw.adc_ms<500?"true":"false",(double)hw.adc[i]);
+        char volts[26]="null",raw[26]="null";
+        if(isfinite(hw.adc[i])) { snprintf(volts,sizeof(volts),"%.5f",(double)hw.adc[i]); }
+        if(isfinite(hw.adc_raw[i])) { snprintf(raw,sizeof(raw),"%.2f",(double)hw.adc_raw[i]); }
+        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"adc.%s\",\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"adc_voltage_v\":%s,\"adc_raw_count\":%s,\"timestamp_source\":\"hal_readout\"}",uid,names[i],(unsigned long)hw.adc_ms,(unsigned long)hw.adc_count,hw.adc_count && now-hw.adc_ms<500?"true":"false",volts,raw);
     }
 }
 struct Guard { void tick() { hw.guard(); } } guard;
@@ -366,6 +424,10 @@ void loop() {
         }
     }
     hw.poll(); advance(); now=AP_HAL::millis();
+    if(stop_ack_id && !hw.job_busy()) {
+        if(connected && control==stop_ack_port) { ack(stop_ack_port,stop_ack_id,true); }
+        stop_ack_id=0;
+    }
     if(connected && work.mode!=Mode::UartTx && now-streamed>=(profile::VIB?250U:200U)) { streamed=now; telemetry(); }
     if(pending_count && write_frame(pending[0].port,pending[0].kind,pending[0].body)) {
         pending_count--; for(unsigned i=0;i<pending_count;i++) pending[i]=pending[i+1];

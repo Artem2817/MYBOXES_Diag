@@ -30,7 +30,14 @@ uint32_t last_peer_uptime = 0;
 uint8_t control_port = 5, discovery_port = 5;
 bool dut_connected = false;
 bool dut_can_evidence = false;
+bool dut_attempt_sync = false;
+uint32_t last_pc_run = 0, pc_session = 0;
 bool manual_pending = false;
+struct Cleanup {
+    bool required = false, waiting = false;
+    uint32_t peer_id = 0, pc_id = 0, started = 0;
+    bench::Command next{};
+} cleanup;
 volatile bool pc_lease_expired = false;
 uint8_t uart_good[6]{}; // bit 0 TX, bit 1 RX; handoff requires both.
 
@@ -46,6 +53,7 @@ struct Active {
     uint8_t port = 0, channel = 0, pwm_step = 0, old_control = 0;
     uint32_t pwm_first = 0, uart_bytes = 0;
     uint32_t can_errors = 0, ppm_stopped_at = 0;
+    bool peer_ready = false;
     uint32_t can_replies = 0;
     uint32_t can_peer_rx = 0, can_peer_tx = 0;
     bool can_peer_clean = false;
@@ -86,7 +94,7 @@ bool send_peer_at(uint8_t port, const char *format, ...) {
     return size >= 0 && size <= bench::MAX_PAYLOAD && write_frame(ports[port], 1, message, peer_seq);
 }
 
-uint32_t next_id() { id_counter++; return (AP_HAL::micros() ^ (id_counter * 2654435761U)) | 1U; }
+uint32_t next_id() { if (!++id_counter) { ++id_counter; } return id_counter; }
 
 void reply(uint32_t id, bool ok, uint16_t code = 0, const char *detail = "") {
     send_usb(2, "{\"id\":%lu,\"ok\":%s,\"code\":%u,\"detail\":\"%s\"}",
@@ -143,19 +151,61 @@ struct SafetyTimer {
     void tick() { safety_tick(); }
 } safety_timer;
 
+void discover();
+void run(const bench::Command &command);
+
+void send_cleanup() {
+    if (!dut_connected || cleanup.peer_id) { return; }
+    const uint32_t id = next_id();
+    if (send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)id)) {
+        cleanup.peer_id = id;
+    }
+}
+
+void start_cleanup(uint32_t pc_id = 0) {
+    cleanup.required = true;
+    if (pc_id) { cleanup.pc_id = pc_id; }
+    if (!cleanup.waiting) {
+        cleanup.waiting = true;
+        cleanup.started = AP_HAL::millis();
+        if (!dut_connected) { discover(); }
+    }
+    send_cleanup();
+}
+
+void cleanup_complete() {
+    const auto next = cleanup.next;
+    const uint32_t pc_id = cleanup.pc_id;
+    cleanup = Cleanup{};
+    send_usb(3, "{\"event\":\"dut_ready\",\"stage\":\"stop_confirmation\",\"control_uart\":%u}", control_port);
+    if (pc_id) { reply(pc_id, true); }
+    if (next.id) { run(next); }
+}
+
+void cleanup_timeout() {
+    const char *detail = "Проверяемая плата не подтвердила остановку. Повторите остановку перед запуском";
+    if (cleanup.pc_id) { reply(cleanup.pc_id, false, 1005, detail); }
+    if (cleanup.next.id) { reply(cleanup.next.id, false, 1005, detail); }
+    cleanup = Cleanup{};
+    cleanup.required = true;
+    send_usb(3, "{\"event\":\"stop_unconfirmed\",\"code\":1005}");
+}
+
 void finish(const char *state, uint16_t code, const char *detail,
             const char *expected = "", const char *actual = "", const char *origin = "tester") {
     if (active.phase == Phase::Idle && !manual_pending) { return; }
     if (active.phase == Phase::Idle) { active.phase=Phase::PeerResult; }
+    const bool interrupted_handoff = active.phase == Phase::Switch;
     const uint32_t elapsed = AP_HAL::millis() - active.started;
     const bool is_can = !strncmp(active.test,"can.",4);
-    const uint32_t can_delta = is_can && active.channel>=1 && active.channel<=2 && can[active.channel-1] ? can[active.channel-1]->getErrorCount()-active.can_errors : 0;
+    const auto *controller = is_can && active.channel>=1 && active.channel<=2 ? can[active.channel-1] : nullptr;
+    const uint32_t can_after = controller ? can[active.channel-1]->getErrorCount() : 0;
+    const uint32_t can_delta = controller ? can_after-active.can_errors : 0;
     stop_hardware();
     if (active.port && active.port!=control_port && !strncmp(active.test,"uart.",5)) {
         ports[active.port]->discard_input(); peer_parser[active.port].used=0;
     }
     manual_pending = !strcmp(state, "needs_action");
-    if (dut_connected && !manual_pending) { send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id()); }
     const char *stages[] = {"idle","identity","prepare","uart_receive","peer_result","pwm_guard","pwm_measure","can_echo","control_handoff"};
     const char *direction = strstr(active.test, ".tx") ? "tester_to_dut" : strstr(active.test, ".rx") ? "dut_to_tester" :
                             !strncmp(active.test, "pwm.", 4) ? "dut_to_tester" : !strncmp(active.test, "rcin.", 5) ? "tester_to_dut" : "bidirectional";
@@ -163,13 +213,21 @@ void finish(const char *state, uint16_t code, const char *detail,
     const bool is_pwm = !strncmp(active.test, "pwm.", 4);
     const bool is_i2c = !strncmp(active.test, "i2c.", 4);
     const char *stage = !strcmp(active.test, "tester.usb") ? "usb_roundtrip" : stages[unsigned(active.phase)];
-    send_usb(3, "{\"event\":\"result\",\"test\":\"%s\",\"request_id\":%lu,\"state\":\"%s\",\"code\":%u,\"detail\":\"%s\",\"expected\":\"%s\",\"actual\":\"%s\",\"origin\":\"%s\",\"duration_ms\":%lu,\"stage\":\"%s\",\"direction\":\"%s\",\"evidence\":{\"nonce\":%lu,\"port\":%u,\"channel\":%u,\"control_uart\":%u,\"uart_bytes\":%lu,\"pwm_edges\":%lu,\"pwm_pulses\":%lu,\"i2c_addressed\":%lu,\"i2c_errors\":%lu,\"can_replies\":%lu,\"can_errors\":%lu,\"can_dut_rx\":%lu,\"can_dut_tx\":%lu}}",
+    send_usb(3, "{\"event\":\"result\",\"test\":\"%s\",\"request_id\":%lu,\"state\":\"%s\",\"code\":%u,\"detail\":\"%s\",\"expected\":\"%s\",\"actual\":\"%s\",\"origin\":\"%s\",\"duration_ms\":%lu,\"stage\":\"%s\",\"direction\":\"%s\",\"evidence\":{\"nonce\":%lu,\"port\":%u,\"channel\":%u,\"control_uart\":%u,\"uart_bytes\":%lu,\"peer_ready\":%s,\"pwm_edges\":%lu,\"pwm_pulses\":%lu,\"i2c_addressed\":%lu,\"i2c_errors\":%lu,\"can_replies\":%lu,\"can_errors\":%lu,\"can_errors_before\":%lu,\"can_errors_after\":%lu,\"can_dut_rx\":%lu,\"can_dut_tx\":%lu}}",
              active.test, (unsigned long)active.pc_id, state, code, detail, expected, actual, origin, (unsigned long)elapsed,
              stage, direction, (unsigned long)active.nonce, active.port, active.channel, control_port,
-             (unsigned long)active.uart_bytes, (unsigned long)(is_pwm ? pwm.edges : 0), (unsigned long)(is_pwm ? pwm.pulses : 0),
+             (unsigned long)active.uart_bytes, active.peer_ready ? "true" : "false", (unsigned long)(is_pwm ? pwm.edges : 0), (unsigned long)(is_pwm ? pwm.pulses : 0),
              (unsigned long)(is_i2c ? slave.addressed : 0), (unsigned long)(is_i2c ? slave.errors : 0),
-             (unsigned long)active.can_replies,(unsigned long)can_delta,(unsigned long)active.can_peer_rx,(unsigned long)active.can_peer_tx);
+             (unsigned long)active.can_replies,(unsigned long)can_delta,(unsigned long)active.can_errors,(unsigned long)can_after,
+             (unsigned long)active.can_peer_rx,(unsigned long)active.can_peer_tx);
     active.phase = Phase::Idle;
+    if (interrupted_handoff) {
+        // The DUT may already have moved, even if its acknowledgement never arrived.
+        // Find the actual port before requiring confirmation of STOP.
+        dut_connected = false;
+        memset(uart_good, 0, sizeof(uart_good));
+    }
+    if (!manual_pending && (active.nonce || interrupted_handoff)) { start_cleanup(); }
 }
 
 void discover() {
@@ -192,6 +250,7 @@ void prepare_uart() {
         active.old_control = control_port;
         active.phase = Phase::Switch;
         discovery_id = next_id(); discovery_port = target; discovery_started = AP_HAL::millis();
+        send_usb(3, "{\"event\":\"control_handoff\",\"stage\":\"requested\",\"from\":%u,\"to\":%u}", control_port, target);
         send_peer_at(control_port, "{\"id\":%lu,\"op\":\"set_control\",\"port\":%u}",
                      (unsigned long)discovery_id, target);
         return;
@@ -209,7 +268,10 @@ void prepare_uart() {
 }
 
 void prepare_pwm() {
-    active.nonce = active.pwm_step ? bench::pwm_second_nonce(active.nonce) : next_id(); active.phase = Phase::Ready;
+    const uint16_t previous = pwm_width();
+    active.nonce = next_id();
+    while (active.pwm_step && pwm_width() == previous) { active.nonce = next_id(); }
+    active.phase = Phase::Ready;
     send_peer_at(control_port, "{\"id\":%lu,\"op\":\"prepare_pwm\",\"test\":\"%s\",\"channel\":%u,\"nonce\":%lu,\"duration_ms\":2000}",
                  (unsigned long)active.nonce, active.test, active.channel, (unsigned long)active.nonce);
 }
@@ -255,11 +317,16 @@ void begin_target() {
 }
 
 void ready() {
+    active.peer_ready = true;
     if (!strncmp(active.test, "uart.", 5)) {
         if (strstr(active.test, ".flow")) { active.phase = Phase::PeerResult; return; }
         const bool receive = strstr(active.test, ".rx");
         bench::uart_pattern(active.pattern, active.nonce, active.port, receive ? 0xd0 : 0xa0);
-        if (receive) { active.phase = Phase::UartReceive; }
+        if (receive) {
+            active.phase = Phase::UartReceive;
+            send_peer_at(control_port, "{\"id\":%lu,\"op\":\"trigger\",\"nonce\":%lu}",
+                         (unsigned long)active.nonce, (unsigned long)active.nonce);
+        }
         else {
             if (ports[active.port]->write(active.pattern, 64) != 64) { finish("failed", 2001, "Не удалось передать тестовый пакет"); return; }
             active.phase = Phase::PeerResult;
@@ -300,13 +367,18 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
         strncpy(dut_uid, new_uid, sizeof(dut_uid)-1); strncpy(dut_profile, profile, sizeof(dut_profile)-1);
         dut_connected = true; control_port = port; last_peer = AP_HAL::millis();
         dut_can_evidence = fields.truth("can_evidence");
+        dut_attempt_sync = fields.truth("attempt_sync");
         last_peer_uptime = bench::get32(parser.data + 12);
         discovery_id = 0;
-        send_usb(3, "{\"event\":\"dut_info\",\"info\":%s}", json);
+        send_usb(3, "{\"event\":\"dut_info\",\"control_uart\":%u,\"info\":%s}", port, json);
+        if (cleanup.waiting) { send_cleanup(); }
         if (active.phase == Phase::Identity) {
             finish(!strcmp(active.profile, dut_profile) ? "passed" : "blocked", !strcmp(active.profile, dut_profile) ? 0 : 1001,
                    !strcmp(active.profile, dut_profile) ? "Получены UID, роль и профиль платы" : "Профиль прошивки не соответствует выбранной плате");
-        } else if (active.phase == Phase::Switch) { begin_target(); }
+        } else if (active.phase == Phase::Switch) {
+            send_usb(3, "{\"event\":\"control_handoff\",\"stage\":\"confirmed\",\"control_uart\":%u}", port);
+            begin_target();
+        }
         return;
     }
     if (!dut_connected || port != control_port) { return; }
@@ -325,6 +397,11 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
     }
     last_peer_uptime = peer_uptime;
     last_peer = AP_HAL::millis();
+    if (cleanup.peer_id && parser.kind() == 2 && id == cleanup.peer_id) {
+        if (fields.truth("ok")) { cleanup_complete(); }
+        else { cleanup_timeout(); }
+        return;
+    }
     if (parser.kind() == 4 && !fields.find("source") && !fields.find("dut_uid") && fields.find("sensor")) {
         const size_t size = strlen(json);
         if (size > 1 && size < 1850) {
@@ -351,7 +428,11 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
     if (parser.kind() == 2 && !fields.truth("ok")) {
         finish("blocked", fields.number("code", 1006), "Проверяемая плата отклонила команду"); return;
     }
-    if (active.phase == Phase::Ready && parser.kind() == 2 && fields.truth("ok")) { ready(); return; }
+    if (parser.kind() == 2 && fields.truth("ok")) {
+        active.peer_ready = true;
+        if (active.phase == Phase::Ready) { ready(); }
+        return;
+    }
     if (parser.kind() != 3) { return; }
     if (!strcmp(event,"can_result") && active.phase==Phase::CanEcho && fields.number("channel")==active.channel) {
         uint32_t received=0,confirmed=0,errors=0;
@@ -376,6 +457,9 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
     if (strcmp(state, "passed") && strcmp(state, "failed") && strcmp(state, "blocked") && strcmp(state, "needs_action") && strcmp(state, "unavailable")) { return; }
     const uint32_t result_code = fields.number("code", UINT32_MAX);
     if (result_code > 9999 || (!strcmp(state, "passed") && result_code != 0)) { return; }
+    if (!strncmp(active.test, "uart.", 5) && strstr(active.test, ".tx")) {
+        active.uart_bytes = fields.number("bytes");
+    }
     if (!strcmp(state, "passed") && active.phase != Phase::PeerResult) { return; }
     // Peer acknowledgements cannot replace the tester's independent measurements.
     if (!strcmp(state, "passed") && (!strncmp(active.test, "can.", 4) ||
@@ -423,8 +507,15 @@ void run(const bench::Command &command) {
     if (strcmp(command.profile, "v1") && strcmp(command.profile, "v2") && strcmp(command.profile, "v2_vib")) {
         reply(command.id, false, 1001, "Выберите ревизию платы"); return;
     }
-    if (manual_pending && dut_connected) { send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id()); }
-    manual_pending = false;
+    if (manual_pending) {
+        manual_pending = false;
+        start_cleanup();
+    }
+    if (cleanup.required) {
+        if (cleanup.waiting && !cleanup.next.id) { cleanup.next = command; }
+        else { reply(command.id, false, 1005, "Остановка проверяемой платы ещё не подтверждена"); }
+        return;
+    }
     active = Active{};
     strncpy(active.test, command.test, sizeof(active.test)-1); strncpy(active.profile, command.profile, sizeof(active.profile)-1);
     active.pc_id = command.id; active.started = AP_HAL::millis(); active.deadline = active.started + 8000;
@@ -433,6 +524,7 @@ void run(const bench::Command &command) {
     if (!strcmp(active.test, "tester.usb")) { finish("passed", 0, "Подтверждён обмен MBX3 между ПК и тестером", "CRC-framed round trip", "MBX3 protocol 3"); return; }
     if (!strcmp(active.test, "dut.identity")) { active.phase = Phase::Identity; discover(); return; }
     if (!dut_connected) { finish("blocked", 1003, "Нет связи с проверяемой платой"); return; }
+    if (!dut_attempt_sync) { finish("blocked", 1007, "DUT HEX не поддерживает синхронизацию попыток и подтверждение остановки"); return; }
     if (strcmp(active.profile, dut_profile)) { finish("blocked", 1001, "Профиль прошивки не соответствует выбранной плате"); return; }
     if (!strcmp(active.test, "dshot.capture") || !strcmp(active.test, "rcin.sbus")) {
         finish("unavailable", 9002, "Этот быстрый режим пока не реализован и не проверен на стенде"); return;
@@ -447,7 +539,13 @@ void run(const bench::Command &command) {
 void command(const bench::Command &c) {
     last_pc = AP_HAL::millis();
     if (!strcmp(c.op, "info")) {
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.5\",\"build_id\":\"%s\",\"uid\":\"%s\",\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        if (c.nonce && c.nonce != pc_session) {
+            if (cleanup.next.id) { cleanup.next = bench::Command{}; }
+            finish("cancelled", 1005, "Подключён новый сеанс ПК");
+            pc_session = c.nonce;
+            last_pc_run = 0;
+        }
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.6\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -455,21 +553,32 @@ void command(const bench::Command &c) {
         if (active.phase != Phase::Idle) { reply(c.id, false, 1006, "Выполняется проверка"); return; }
         reply(c.id, true); discover(); return;
     }
-    if (!strcmp(c.op, "run")) { run(c); return; }
+    if (!strcmp(c.op, "run")) {
+        if (!pc_session || c.nonce != pc_session) { reply(c.id, false, 1007, "Нужна версия программы ПК с синхронизацией попыток"); return; }
+        if (last_pc_run && int32_t(c.id - last_pc_run) <= 0) { return; }
+        last_pc_run = c.id;
+        run(c);
+        return;
+    }
     if (!strcmp(c.op, "stop")) {
+        if (cleanup.pc_id) { reply(cleanup.pc_id, false, 1006, "Остановка заменена новой командой"); }
+        if (cleanup.next.id) { reply(cleanup.next.id, false, 1006, "Запуск отменён"); cleanup.next = bench::Command{}; }
         if (active.phase != Phase::Idle) { finish("cancelled", 0, "Остановлено по команде ПК"); }
-        if (manual_pending && dut_connected) { send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id()); }
-        manual_pending=false; stop_hardware(); reply(c.id, true); return;
+        stop_hardware();
+        if (dut_connected && !dut_attempt_sync) {
+            reply(c.id, false, 1007, "DUT HEX не поддерживает подтверждение остановки"); return;
+        }
+        if (dut_connected || manual_pending || cleanup.required) { start_cleanup(c.id); }
+        else { reply(c.id, true); }
+        manual_pending = false;
+        return;
     }
     if (!strcmp(c.op, "manual")) {
         if (!manual_pending || active.phase!=Phase::Idle || !dut_connected || strcmp(c.test,active.test) ||
             (strcmp(c.answer,"pass") && strcmp(c.answer,"fail") && strcmp(c.answer,"skip"))) {
             reply(c.id,false,1006,"Ручной шаг уже завершён или подтверждение относится к другой проверке"); return;
         }
-        if (!send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id())) {
-            reply(c.id,false,1006,"Не удалось отправить остановку проверяемой плате"); return;
-        }
-        manual_pending=false; reply(c.id, true); return;
+        manual_pending=false; start_cleanup(c.id); return;
     }
     reply(c.id, false, 1006, "Неизвестная команда");
 }
@@ -489,6 +598,8 @@ void measurement() {
     if (active.phase == Phase::PwmGuard && int32_t(now - active.guard_until) >= 0) {
         if (!pwm.start(active.channel)) { finish("blocked", 9002, "Не удалось включить измерительный вход PWM тестера"); return; }
         active.phase = Phase::PwmMeasure;
+        send_peer_at(control_port, "{\"id\":%lu,\"op\":\"trigger\",\"nonce\":%lu}",
+                     (unsigned long)active.nonce, (unsigned long)active.nonce);
     }
     if (active.phase == Phase::PwmMeasure && pwm.pulses >= 8 && pwm.periods >= 7) {
         chSysLock();
@@ -517,7 +628,10 @@ void measurement() {
             const int16_t byte = ports[active.port]->read(); if (byte < 0) { break; }
             active.uart_bytes++;
             if (uint8_t(byte) != active.pattern[active.matched]) {
-                finish("failed", 2002, "UART: принятый байт не совпал с заданием"); break;
+                char actual[80];
+                snprintf(actual,sizeof(actual),"index=%u; expected=0x%02X; actual=0x%02X",
+                         unsigned(active.matched),unsigned(active.pattern[active.matched]),unsigned(byte));
+                finish("failed", 2002, "UART: принятый байт не совпал с заданием", "64 challenge bytes",actual); break;
             }
             active.matched++;
             if (active.matched == 64) {
@@ -575,8 +689,10 @@ void loop() {
     const uint32_t now = AP_HAL::millis();
     // A later ping cannot revive an operation whose independent safety lease already expired.
     if (pc_lease_expired || (active.phase != Phase::Idle && now-last_pc > 750)) {
-        if (manual_pending && dut_connected) { send_peer_at(control_port, "{\"id\":%lu,\"op\":\"stop\"}", (unsigned long)next_id()); }
-        manual_pending=false;
+        if (cleanup.next.id) {
+            reply(cleanup.next.id, false, 1005, "Запуск отменён после истечения связи с ПК");
+            cleanup.next = bench::Command{};
+        }
         finish("cancelled", 1005, "Проверка отменена после истечения связи с ПК");
         pc_lease_expired = false;
     }
@@ -593,7 +709,10 @@ void loop() {
         }
     }
     for (unsigned i = 1; i <= 5; i++) {
-        if (active.phase == Phase::UartReceive && active.port == i) { continue; }
+        // Data and the control acknowledgement travel on independent UARTs.
+        // Reserve the measured RX port as soon as the DUT is asked to send.
+        if (active.port == i && (active.phase == Phase::UartReceive ||
+            (active.phase == Phase::Ready && !strncmp(active.test, "uart.", 5) && strstr(active.test, ".rx")))) { continue; }
         for (unsigned budget = 0; budget < 768 && ports[i]->available(); budget++) {
             const int16_t byte = ports[i]->read(); if (byte < 0) { break; }
             if (peer_parser[i].feed(byte, now)) {
@@ -602,6 +721,10 @@ void loop() {
         }
     }
     measurement();
+    if (cleanup.waiting) {
+        if (uint32_t(AP_HAL::millis() - cleanup.started) > 2000) { cleanup_timeout(); }
+        else { send_cleanup(); }
+    }
     if (deferred_count && write_frame(usb, deferred[0].kind, deferred[0].body, seq)) {
         deferred_count--;
         for (unsigned i = 0; i < deferred_count; i++) { deferred[i] = deferred[i+1]; }

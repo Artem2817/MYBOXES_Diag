@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from .labels import GPS2_I2C_NOTE, RCIN_LABEL, can_label, i2c_label, locator, service_ports, uart_label
+from .labels import GPS2_I2C_NOTE, MINI12_I2C4_SCL, RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
 
 
 @lru_cache(maxsize=1)
@@ -18,12 +18,13 @@ def error_catalog():
 
 def handoff_block(test, result, profile):
     """Firmware 0.3.5 uses code 1005 for both refusal and actual loss of link."""
-    expected_port = {'j13': 1, 'j14': 5}.get(test.id.split('.')[1]) if test.id.startswith('uart.') else None
+    main = 'j7' if profile == 'v1' else 'j13'
+    expected_port = {main: 1, 'j14': 5}.get(test.id.split('.')[1]) if test.id.startswith('uart.') else None
     if (expected_port is None or result.state != 'blocked' or result.code != 1005
             or result.detail != 'Сначала проверьте оба направления другого служебного UART'
             or result.evidence.get('port') != expected_port or result.evidence.get('control_uart') != expected_port):
         return ''
-    active, spare = ('j13', 'j14') if expected_port == 1 else ('j14', 'j13')
+    active, spare = (main, 'j14') if expected_port == 1 else ('j14', main)
     return (f'{uart_label(active, profile)} сейчас используется для служебной связи. '
             f'Для переноса проверьте {uart_label(spare, profile)} в обе стороны.')
 
@@ -51,10 +52,11 @@ def explain(test, result, profile):
         port = key.split('.')[1]
         node = i2c_label(port)
         pins = '2↔2 SCL, 3↔3 SDA' if port == 'j5' else '4↔4 SCL, 5↔5 SDA'
-        checks = [f'{node}: {pins}, общий GND.',
-                  'Подключите только одну внешнюю пару I²C. Остальные пары SCL/SDA отключите.']
-        if port == 'j11' and profile in ('v2', 'v2_vib'):
-            checks.insert(0, GPS2_I2C_NOTE)
+        checks = [f'{node}: {pins}, общий GND.']
+        if result.evidence.get('shared_i2c2'):
+            checks.append('Параллельные GPS1 и I²C2 проверялись общей шиной. Чтобы различить ветви, оставьте одну из них.')
+        if port == 'j11' and profile == 'v2':
+            checks.insert(0, GPS2_I2C_NOTE + ' ' + MINI12_I2C4_SCL)
     elif key.startswith('pwm.'):
         number = int(key.split('.')[1])
         pin = 16-number if profile == 'v1' else 15-number
@@ -68,7 +70,7 @@ def explain(test, result, profile):
         checks = ['Тестер → полётник: соедините RCIN обеих гребёнок и общий GND. Отключите внешний приёмник.']
     elif key.startswith(('imu.', 'baro.')):
         checks = ['Проверьте питание и пайку указанного датчика, затем свежесть данных на вкладке «Датчики и ADC».']
-    elif key == 'sd.rw':
+    elif key == 'sd.rw' or key == 'stress.combined' and 3301 <= result.code <= 3305:
         checks = ['Убедитесь, что тестовая карта вставлена в слот microSD.',
                   'Проверьте файловую систему и свободное место; повторите с заведомо исправной картой.']
     elif key.startswith('heater.'):
@@ -109,11 +111,80 @@ def explain(test, result, profile):
         summary = code.get('message_ru', f'Неизвестный код {result.code}; сохранены исходные данные устройства')
     else:
         summary = ''
+    contract = code.get('diagnostic_ru', {})
+    conclusion, alternatives, discriminate = _interpret(test, result, profile, transfer_note, contract)
+    if result.code and not code and problem:
+        conclusion = 'У этой версии приложения нет описания кода. Сохранены этап, источник и первичные данные.'
     return dict(node=node, summary=summary, observed=result.detail,
                 checks=checks if problem else [],
                 limitation=('Проверка узла прервана из-за связи с тестером; неисправность этого узла не установлена.' if result.code in (1010,1011)
                             else 'Отсутствие ответа само по себе не определяет неисправную деталь. Проверьте кабель, питание и обмен.') if problem else '',
-                symbol=code.get('symbol', ''), retry=f'Повторить: {node}')
+                symbol=code.get('symbol', ''), retry=f'Повторить: {node}',
+                conclusion=conclusion if problem else '', alternatives=alternatives if problem else '',
+                distinguish=discriminate if problem else '',
+                expected=result.expected if result.expected not in (None, '') else contract.get('expected', 'Ожидание не записано'),
+                actual=result.actual if result.actual not in (None, '') else 'Измерение не записано',
+                stage=result.stage or 'Этап не записан', direction=direction_label(result.direction),
+                source=result.origin or 'Источник не записан', evidence=result.evidence)
+
+
+def _interpret(test, result, profile, transfer, contract):
+    detail, code, stage = result.detail, result.code, result.stage
+    evidence = result.evidence
+    if transfer:
+        return (transfer, 'Измеритель ещё не подключался к этому UART в рамках попытки.',
+                'Получите успешный результат обоих направлений резервного UART, затем повторите.')
+    if code == 1005:
+        if 'остановк' in detail.lower() or stage == 'stop_confirmation':
+            return ('Подтверждение готовности DUT после STOP отсутствует. Новый запуск заблокирован.',
+                    'STOP мог не дойти, DUT мог ещё очищать выходы или ответ мог потеряться.',
+                    'Повторите STOP и проверьте его подтверждение от того же UID.')
+        if result.state == 'cancelled':
+            return (detail or 'Проверка отменена до получения результата.',
+                    'Состояние измеряемой цепи после прерывания неизвестно.',
+                    'Сверьте события служебного UART и USB по времени отмены.')
+        return ('Прервана служебная связь с DUT. ' + ('Подтверждение подготовки не получено.' if stage == 'prepare' else ''),
+                'Сбой служебного UART, перезапуск, питание или задержка выполнения совместимы с этим наблюдением.',
+                'Сравните ответ ping, DUT UID и время работы платы на момент сбоя.')
+    if code == 1006:
+        conclusion = ('Нет подтверждения готовности к измерению.' if stage == 'prepare'
+                      else 'Служебное подтверждение результата не получено в срок.')
+        if 'инициализац' in detail.lower() or 'поток' in detail.lower():
+            conclusion = detail
+        return (conclusion,
+                'Запись не различает отказ команды, задержку DUT и пропуск служебного ответа.',
+                'Проверьте журнал попытки с тем же ID: принятие команды, готовность и последний ответ DUT.')
+    if code in (2001, 2002):
+        count = evidence.get('uart_bytes') if result.direction == 'dut_to_tester' or evidence.get('peer_ready') else None
+        count_text = ('Приёмник не принял ни одного байта.' if count == 0 else
+                      f'Приёмник учёл {count} байт.' if type(count) is int else 'Количество байтов на принимающей стороне не записано.')
+        return (count_text + (' Данные не совпали с заданием.' if code == 2002 else ''),
+                'Возможны потеря сигнала, несовпадение настроек или сторонние байты. Перестановка TX/RX не доказана.',
+                'Снимите один пакет на TX отправителя и RX получателя с общей временной шкалой.')
+    if code in (2101, 2102, 2103, 2105):
+        side = {'tester': 'тестер', 'dut': 'проверяемая плата'}.get(result.origin, 'сторона не записана')
+        summary = {2101: 'Контроллер не начал обмен, не отправил кадр или не получил ожидаемый ответ.',
+                   2102: 'Обнаружено состояние bus-off.',
+                   2103: 'Кадр текущего теста не соответствует заданию.',
+                   2105: 'За время проверки появились ошибки контроллера.'}[code]
+        return (f'{summary} Источник: {side}.',
+                'Совместимы проблемы согласования, уровней или тайминга CAN; конкретный компонент требует проверки.',
+                'Сопоставьте осциллограмму CANH/CANL с первым счётчиком ошибок и идентификаторами кадров.')
+    if code == 2201:
+        qualified = (' У этой штатной сборки Mini 1.2 есть известное ограничение R20 на SCL.'
+                     if profile == 'v2' and test.id == 'i2c.j11' else '')
+        return ('HAL не подтвердил транзакцию I²C с тестовым адресом 0x42.' + qualified,
+                'По одному коду нельзя отличить NACK адреса, ошибку данных или тайм-аут передачи.',
+                'Запишите SCL/SDA на 0x42 и определите первый пропущенный ACK или незавершённый такт.')
+    if code == 3105:
+        qualified = (' В архивной записи температура в момент отказа не сохранена; превышение 42 °C возможно.'
+                     if test.id == 'heater.current' and not result.actual else '')
+        return (detail + qualified,
+                'В зависимости от этапа возможны устаревшие данные, температура вне допуска при пуске или срабатывание защиты.',
+                'Сопоставьте температуру, возраст выборки и статус защиты в момент команды нагрева.')
+    return (detail or contract.get('expected', ''),
+            contract.get('alternatives', 'Причинный признак не записан.'),
+            contract.get('distinguish', 'Сопоставьте журнал конкретной попытки с её исходными измерениями.'))
 
 
 def recovery_text(test, result, profile):
@@ -122,4 +193,5 @@ def recovery_text(test, result, profile):
     if info['checks']:
         parts += ['Что проверить:'] + [f'{i}. {value}' for i, value in enumerate(info['checks'], 1)]
         parts += [info['limitation']]
+    parts += [info['conclusion'], info['alternatives'], info['distinguish']]
     return '\n'.join(x for x in parts if x)
