@@ -276,6 +276,62 @@ def test_error_card_and_saved_report_identify_connector_and_recovery(window):
     assert 'контакт 2' in (window.last_report/'report.html').read_text(encoding='utf-8')
 
 
+def test_long_error_card_keeps_scroll_across_polls_and_result_updates(window):
+    identify(window)
+    can_result = dict(stage='can_echo', evidence={
+        'can_errors_before': 0,
+        'can_errors_after': 1,
+        'can_replies': 0,
+        'can_dut_observed': True,
+        'can_dut_rx': 0,
+        'can_dut_tx': 0,
+        'can_tester_trace': {'sends': 1, 'first_send': 1, 'first_tx_available': 1, 'silent_pin': 0,
+                             'event': {'lec': 3, 'tec': 16, 'rec': 0, 'cel': 2}},
+        'can_dut_trace': {'sends': 0, 'silent_pin': 0, 'event': None},
+    })
+    for test_id in ('can.1', 'can.2'):
+        window.session.set_result(test_id, 'failed', 2105, 'Ошибка CAN', **can_result)
+    window.tabs.setCurrentIndex(0)
+    window.show()
+    application = QApplication.instance()
+    application.processEvents()
+    window.table.selectRow(list(window.session.by_id).index('can.2'))
+    application.processEvents()
+    scroll = window.detail.verticalScrollBar()
+    assert scroll.maximum() > 5
+    scroll.setValue(scroll.maximum() // 2)
+    application.processEvents()
+    position = scroll.value()
+    assert 0 < position < scroll.maximum()
+    original = window.detail.toPlainText()
+    changes = []
+    window.detail.textChanged.connect(lambda: changes.append(window.detail.toPlainText()))
+
+    for _ in range(3):
+        window.last_ui = 0
+        window.poll()
+        application.processEvents()
+        assert scroll.value() == position
+    assert window.detail.toPlainText() == original and not changes
+
+    window.session.set_result('can.2', 'failed', 2105, 'Повтор CAN2', actual='Новый результат', **can_result)
+    window.refresh_results()
+    application.processEvents()
+    assert 'Новый результат' in window.detail.toPlainText()
+    assert scroll.value() == position
+
+    window.session.set_result('can.2', 'running', detail='Повтор начат')
+    window.refresh_results()
+    application.processEvents()
+    assert 'Новый результат' not in window.detail.toPlainText()
+    assert scroll.value() == min(position, scroll.maximum())
+
+    window.table.selectRow(list(window.session.by_id).index('can.1'))
+    application.processEvents()
+    assert scroll.maximum() > 5 and scroll.value() == scroll.minimum()
+
+
+
 def test_usb_read_failure_saves_interruption_and_can_reconnect(window,monkeypatch):
     identify(window)
     class Port:

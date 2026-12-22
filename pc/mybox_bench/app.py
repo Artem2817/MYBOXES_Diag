@@ -277,6 +277,7 @@ class Window(QMainWindow):
         self.table.cellClicked.connect(self.open_check_on_board)
         split.addWidget(self.table)
         self.detail = QPlainTextEdit()
+        self.detail_result_key = None
         self.detail.setReadOnly(True)
         self.detail.setPlainText('Выберите проверку, чтобы увидеть результат, код ошибки и измерения.')
         self.detail.setMinimumWidth(260)
@@ -726,7 +727,22 @@ class Window(QMainWindow):
         if result.evidence:
             text += '\n\nИзмерения и счётчики:\n' + json.dumps(result.evidence,ensure_ascii=False,indent=2)
         text += '\n\nДля повторного запуска выбранного шага используйте кнопку под этой карточкой.'
-        self.detail.setPlainText(text)
+        key = (self.session.session_id, test.id)
+        scroll = self.detail.verticalScrollBar()
+        position = scroll.value() if key == self.detail_result_key else scroll.minimum()
+        self.detail_result_key = key
+        if self.detail.toPlainText() != text:
+            self.detail.setPlainText(text)
+            if position:
+                # The scrollbar counts visual lines, which Qt lays out lazily.
+                document = self.detail.document()
+                layout = document.documentLayout()
+                block = document.begin()
+                while block.isValid():
+                    layout.blockBoundingRect(block)
+                    block = block.next()
+        if scroll.value() != position:
+            scroll.setValue(position)
 
     def refresh_results(self):
         if not hasattr(self, 'table'):
