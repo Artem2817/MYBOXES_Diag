@@ -3,7 +3,10 @@ from dataclasses import dataclass
 
 from .labels import MINI12_I2C4_SCL, can_label, direction_label, i2c_label, uart_label
 
-PROFILES = {'v1': 'MYBOX V1', 'v2': 'MYBOX V2', 'v2_vib': 'MYBOX V2 Vib'}
+PROFILES = {'v1': 'Mini 1.1', 'v2': 'Mini 1.2', 'v2_vib': 'Mini 1.2 Vib'}
+RUN_PROFILES = ('v2', 'v2_vib')
+PENDING_MODELS = ('Mini 1.3', 'Mini 1.3 Vib')
+TESTER_LABEL = 'Тестер на Mini 1.2'
 
 
 @dataclass(frozen=True)

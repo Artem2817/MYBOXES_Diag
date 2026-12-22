@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from .board_art import REGIONS, SIZE
 from .board_data import board_mounts, board_note, board_views, test_note, test_scope, test_sites
+from .catalog import TESTER_LABEL
 from .diagnosis import handoff_block
 from .labels import direction_label
 from .session import result_label
@@ -289,7 +290,7 @@ class BoardView(QWidget):
         bar = QHBoxLayout()
         self.board_box = QComboBox()
         self.board_box.addItem('Проверяемая плата', 'dut')
-        self.board_box.addItem('Тестер V2', 'tester')
+        self.board_box.addItem(TESTER_LABEL, 'tester')
         self.board_box.setAccessibleName('Сторона стенда')
         self.face_box = QComboBox()
         self.face_box.setAccessibleName('Вид платы')
@@ -617,7 +618,7 @@ class BoardView(QWidget):
                    in ('failed', 'manual_failed', 'blocked', 'cancelled') for t in shown):
                 sides += ' Сторона возможного сбоя не установлена.'
         elif scopes == {'tester'}:
-            sides = 'Результат относится к тестеру V2.'
+            sides = 'Результат относится к тестеру на Mini 1.2.'
         elif scopes == {'dut'}:
             sides = 'Результат относится к проверяемой плате.'
         else:

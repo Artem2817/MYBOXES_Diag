@@ -1,5 +1,5 @@
 """Run state and audit trail, independent of Qt and the serial port."""
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 from html import escape
 import json
@@ -8,7 +8,7 @@ import time
 import uuid
 
 from . import VERSION
-from .catalog import tests_for
+from .catalog import PROFILES, TESTER_LABEL, tests_for
 from .diagnosis import explain, recovery_text
 from .labels import direction_label
 
@@ -51,6 +51,28 @@ class Session:
         self.scope = 'physical_bench'
         self.source_version = VERSION
         self.configure(profile)
+
+    @classmethod
+    def from_report(cls, report):
+        if not isinstance(report, dict) or report.get('profile') not in PROFILES or not isinstance(report.get('results'), dict):
+            raise ValueError('Неизвестный профиль или формат сохранённого отчёта.')
+        session = cls(report['profile'])
+        session.session_id = str(report.get('session_id', session.session_id))
+        session.source_version = str(report.get('version', '—'))
+        session.scope = str(report.get('scope', 'архивный отчёт'))
+        for key in ('tester', 'dut'):
+            if isinstance(report.get(key), dict):
+                setattr(session, key, report[key])
+        names = {item.name for item in fields(Result)}
+        for key, row in report['results'].items():
+            if key not in session.by_id or not isinstance(row, dict):
+                continue
+            result = Result(**{name: value for name, value in row.items() if name in names})
+            if isinstance(result.state, str) and result.state in LABELS and isinstance(result.evidence, dict):
+                session.results[key] = result
+        if isinstance(report.get('events'), list):
+            session.events = [event for event in report['events'] if isinstance(event, dict)]
+        return session
 
     def configure(self, profile, *, keep_dut=False):
         if not keep_dut:
@@ -182,7 +204,7 @@ class Session:
             rows.append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
                         f'</td><td>{display(r.code or "—")}</td><td>{display(info["summary"] or r.detail)}'
                         f'<details><summary>Подробности</summary><p>{display(r.detail)}</p><dl>{fields}</dl></details></td></tr>')
-        title = 'MYBOX DIAG · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
+        title = 'MYBOX DIAG · ' + PROFILES[self.profile] + ' · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
         html = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>' + escape(title) + '</title>'
         html += ('<style>body{font:15px system-ui;margin:32px auto;padding:0 20px;max-width:1180px;color:#17202b}'
                  'table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left;vertical-align:top}'
@@ -190,9 +212,9 @@ class Session:
                  'dd{margin:0 0 .45rem;white-space:pre-wrap}pre{white-space:pre-wrap}</style>')
         html += (f'<h1>{display(title)}</h1><p>Область: {display(self.scope)}. Версия исходного прогона: '
                  f'{display(self.source_version)}. Версия отчёта: {display(VERSION)}.</p>')
-        for label, identity in (('Тестер', self.tester), ('Проверяемая плата', self.dut)):
+        for label, identity in ((TESTER_LABEL, self.tester), ('Проверяемая плата · ' + PROFILES[self.profile], self.dut)):
             if identity:
-                html += f'<p>{label} · {display(identity.get("profile"))} · {display(identity.get("version"))} · сборка {display(identity.get("build_id"))}</p>'
+                html += f'<p>{label} · {display(identity.get("version"))} · сборка {display(identity.get("build_id"))}</p>'
         counts = self.totals()
         html += '<p>Проверено: %s; подтверждено оператором: %s; ошибок: %s; нет условий: %s; пропущено: %s; недоступно: %s.</p>' % (counts['passed'], counts['manual_passed'], counts['failed']+counts['manual_failed'], counts['blocked'], counts['skipped'], counts['unavailable'])
         html += '<p>Сеанс: ' + display(self.session_id) + '</p><table><thead><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Результат</th></tr></thead><tbody>'

@@ -9,7 +9,7 @@ from mybox_bench.diagnosis import error_catalog, explain, recovery_text
 from mybox_bench.readiness import DUT_VERSION, TESTER_VERSION, start_problem
 
 
-@pytest.mark.parametrize('profile',['v1','v2','v2_vib'])
+@pytest.mark.parametrize('profile',['v2','v2_vib'])
 def test_synchronized_firmware_pair_is_required_for_every_profile(profile):
     s=Session(profile)
     s.tester=dict(role='tester',profile='v2_tester',version=TESTER_VERSION,protocol=3)

@@ -5,17 +5,18 @@ import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 import time
 
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QFont, QFontDatabase
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
     QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget, QHeaderView, QProgressBar)
 
 from . import VERSION
 from .board_view import BoardView
-from .catalog import PROFILES
+from .catalog import PENDING_MODELS, PROFILES, RUN_PROFILES, TESTER_LABEL
 from .diagnosis import error_catalog, explain, handoff_block, recovery_text
 from .labels import MINI12_I2C4_SCL, RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
 from .readiness import TESTER_VERSION, DUT_VERSION, tester_problem, dut_problem, start_problem
@@ -141,7 +142,7 @@ class Window(QMainWindow):
         self.tester_uptime = None
         self.last_identity = None
         self.errors = self.load_errors()
-        self.setWindowTitle(f'MYBOX DIAG {VERSION} · стенд V2')
+        self.setWindowTitle(f'MYBOX DIAG {VERSION} · {TESTER_LABEL}')
         self.resize(1240, 850)
         self.setMinimumSize(1000, 680)
         self.build_ui()
@@ -163,7 +164,7 @@ class Window(QMainWindow):
         brand = QLabel('MYBOX DIAG')
         brand.setObjectName('brand')
         top.addWidget(brand)
-        subtitle = QLabel('СТЕНД НА V2')
+        subtitle = QLabel(TESTER_LABEL)
         subtitle.setObjectName('muted')
         top.addWidget(subtitle)
         top.addStretch()
@@ -185,9 +186,13 @@ class Window(QMainWindow):
         layout.addWidget(self.connection_label)
         tools = QHBoxLayout()
         self.profile_box = QComboBox()
-        for key, name in PROFILES.items():
-            self.profile_box.addItem(name, key)
-        self.profile_box.setCurrentIndex(1)
+        for key in RUN_PROFILES:
+            self.profile_box.addItem(PROFILES[key], key)
+        for name in PENDING_MODELS:
+            self.profile_box.addItem(name)
+            item = self.profile_box.model().item(self.profile_box.count() - 1)
+            item.setEnabled(False)
+            item.setToolTip('Ожидается отдельный подтверждённый профиль.')
         self.profile_box.currentIndexChanged.connect(self.profile_changed)
         tools.addWidget(QLabel('1. Плата:'))
         tools.addWidget(self.profile_box)
@@ -218,7 +223,7 @@ class Window(QMainWindow):
         self.prepare_button.clicked.connect(lambda: self.tabs.setCurrentWidget(self.instructions))
         ready_row.addWidget(self.prepare_button)
         layout.addLayout(ready_row)
-        self.run_label = QLabel('Подключите V2-тестер по USB и подайте питание проверяемой плате.')
+        self.run_label = QLabel('Подключите тестер на Mini 1.2 по USB и подайте питание проверяемой плате.')
         self.run_label.setWordWrap(True)
         layout.addWidget(self.run_label)
         self.progress = QProgressBar()
@@ -242,6 +247,9 @@ class Window(QMainWindow):
         self.open_report_button.clicked.connect(self.open_report)
         self.open_report_button.setEnabled(False)
         filter_row.addWidget(self.open_report_button)
+        archive = QPushButton('Архив…')
+        archive.clicked.connect(self.open_archive)
+        filter_row.addWidget(archive)
         tests_layout.addLayout(filter_row)
         split = QSplitter(Qt.Orientation.Horizontal)
         self.table = QTableWidget(0, 4)
@@ -448,10 +456,12 @@ class Window(QMainWindow):
             self.port_box.setEditText(current.strip())
 
     def profile_changed(self):
-        if self.cycle.busy:
+        profile = self.profile_box.currentData()
+        if self.cycle.busy or profile not in RUN_PROFILES:
             return
         self.session.dut = None
-        self.session.configure(self.profile_box.currentData())
+        self.session.configure(profile)
+        self.setWindowTitle(f'MYBOX DIAG {VERSION} · {TESTER_LABEL} · {PROFILES[profile]}')
         self.cycle = Cycle(self.session, self.send, self.refresh_results)
         self.clear_charts()
         self.last_sensor_counts.clear()
@@ -490,7 +500,7 @@ class Window(QMainWindow):
         self.tester_uptime = None
         self.last_ping = self.last_discover = 0
         self.connect_button.setText('Отключить')
-        self.connection_label.setText('Ожидание ответа V2-тестера…')
+        self.connection_label.setText('Ожидание ответа тестера на Mini 1.2…')
         self.send('info')
 
     def disconnect(self, reason='Тестер отключён', *, code=0):
@@ -519,7 +529,7 @@ class Window(QMainWindow):
         self.tester_uptime = frame.uptime_ms
         if frame.kind == 2 and body.get('role') == 'tester':
             if body.get('protocol') != 3 or body.get('profile') != 'v2_tester' or not isinstance(body.get('uid'), str) or not body['uid']:
-                self.disconnect('Нужна новая прошивка V2-тестера с протоколом MBX3.', code=1007)
+                self.disconnect('Тестеру на Mini 1.2 нужна диагностическая прошивка MBX3.', code=1007)
                 return
             if self.session.tester and body['uid'] != self.session.tester['uid']:
                 self.disconnect('Подключён другой тестер. Подключитесь заново.', code=1011)
@@ -527,7 +537,7 @@ class Window(QMainWindow):
             self.session.tester = dict(body)
             if tester_problem(body) and self.cycle.busy:
                 self.cycle.stop(tester_problem(body), code=1007, stage='identity')
-            self.log('Подключён V2-тестер ' + str(body.get('uid', '')))
+            self.log('Подключён тестер на Mini 1.2 ' + str(body.get('uid', '')))
         if body.get('event') == 'dut_info':
             info = body.get('info', {})
             if not isinstance(info, dict):
@@ -598,7 +608,7 @@ class Window(QMainWindow):
                 self.send('discover', profile=self.session.profile)
                 self.last_discover = now
             if not self.session.tester and now-self.connected_at > 3:
-                self.disconnect('На этом COM-порту не подтверждён V2-тестер MBX3. Выберите порт тестера и его новый HEX.')
+                self.disconnect('На этом COM-порту нет ответа от тестера на Mini 1.2. Сверьте порт и прошивку MBX3.')
                 return
             if now-self.transport.last_rx > 3:
                 self.disconnect('Нет ответа тестера. Проверьте COM-порт и новый HEX тестера MBX3.', code=1010)
@@ -752,7 +762,7 @@ class Window(QMainWindow):
             self.skip_button.setVisible(self.cycle.waiting_manual)
         if self.session.tester:
             dut = self.session.dut
-            self.connection_label.setText('Тестер V2: подключён, HEX '+str(self.session.tester.get('version', '—'))+'  ·  ' + ('Плата: '+PROFILES[self.session.profile]+' · HEX '+str(dut.get('version','—'))+' · UID '+str(dut['uid']) if dut else self.dut_notice or dut_problem(None, self.session.profile)))
+            self.connection_label.setText(TESTER_LABEL + ' · HEX '+str(self.session.tester.get('version', '—'))+'  ·  ' + ('Плата: '+PROFILES[self.session.profile]+' · HEX '+str(dut.get('version','—'))+' · UID '+str(dut['uid']) if dut else self.dut_notice or dut_problem(None, self.session.profile)))
         counts = self.session.totals()
         self.footer.setText(f'Завершено: {done}/{total} · Проверено: {counts["passed"]} · Оператор: {counts["manual_passed"]} · Ошибок: {failed} · Нет условий: {counts["blocked"]} · Пропущено: {counts["skipped"]} · Недоступно: {counts["unavailable"]} · {VERSION}')
         if self.cycle.current:
@@ -864,6 +874,23 @@ class Window(QMainWindow):
         if self.last_report:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str((self.last_report/'report.html').resolve())))
 
+    def open_archive(self):
+        name, _ = QFileDialog.getOpenFileName(self, 'Сохранённый отчёт', str(self.args.output), 'Отчёты (*.json *.html)')
+        if not name:
+            return
+        selected = Path(name)
+        archive = selected if selected.suffix.lower() == '.json' else selected.with_suffix('.json')
+        try:
+            if not archive.is_file() and selected.suffix.lower() == '.html':
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(selected.resolve())))
+                return
+            session = Session.from_report(json.loads(archive.read_text(encoding='utf-8-sig')))
+            preview = Path(tempfile.mkdtemp(prefix='MyboxDiag-archive-'))/'report.html'
+            preview.write_text(session.html_report(), encoding='utf-8')
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(preview)))
+        except (OSError, ValueError, TypeError) as error:
+            self.footer.setText(f'Отчёт не открыт: {error}')
+
     def apply_filter(self):
         if not hasattr(self, 'table'):
             return
@@ -878,7 +905,7 @@ class Window(QMainWindow):
         setup_key = (profile, json.dumps(self.session.tester, sort_keys=True), json.dumps(self.session.dut, sort_keys=True), self.dut_notice)
         if getattr(self, '_instruction_profile', None) == setup_key: return
         self._instruction_profile = setup_key
-        lines = ['ПОДГОТОВКА: '+PROFILES[profile]+' и V2-тестер', '',
+        lines = ['ПОДГОТОВКА · '+PROFILES[profile]+' и тестер на Mini 1.2', '',
                  '1. ПЛАТА: выберите её ревизию в верхней строке.',
                  '2. ПОДКЛЮЧЕНИЕ: соедините кабели по таблице ниже, подайте питание, выберите COM тестера и нажмите «Подключить».',
                  f'3. СОВМЕСТИМОСТЬ: тестер {TESTER_VERSION}, DUT {DUT_VERSION}, MBX3 и поддержка синхронизации попыток на обеих платах.',
@@ -886,7 +913,7 @@ class Window(QMainWindow):
                  'Плата: ' + (self.dut_notice or dut_problem(self.session.dut, profile) or 'совместима, UID ' + self.session.dut['uid']),
                  '4. ЗАПУСК: дождитесь «Готово», выберите полный прогон или отдельную строку на вкладке «Проверки».',
                  'Кнопка запуска не активирует выходы, пока не подтверждены необходимые устройства и версии.', '',
-                 'ПОДКЛЮЧЕНИЕ: '+PROFILES[profile]+' к V2-тестеру', '',
+                 'ПОДКЛЮЧЕНИЕ · '+PROFILES[profile]+' к тестеру на Mini 1.2', '',
                  'Тестер → ПК по USB. Полётник питается от внешнего источника. GND общий. Плюсовые выходы двух плат не соединять.',
                  '', 'UART: соедините TX контакта 2 с RX контакта 3 на другой плате и наоборот.',
                  'Телеметрия 1 и 2: дополнительно перекрестите RTS и CTS, 5↔4 и 4↔5.',
@@ -903,23 +930,24 @@ class Window(QMainWindow):
         lines += [f'{RCIN_LABEL}: тестер → полётник, контакт 1 сигнального ряда на обеих платах.',
                   'Соедините земли гребёнок. Питающие ряды между платами не соединяйте.']
         if profile == 'v1':
-            lines.append('PWM14: выход полётника V1 → осциллограф (J10/2), 50 Гц, 1500 мкс.')
-        lines += ['', ('I²C для V2 ↔ V2: все жгуты могут оставаться на месте. GPS1 и отдельный выход '
+            lines.append('PWM14: выход полётника Mini 1.1 → осциллограф (J10/2), 50 Гц, 1500 мкс.')
+        lines += ['', ('I²C для Mini 1.2 ↔ Mini 1.2: все жгуты могут оставаться на месте. GPS1 и отдельный выход '
                        'дают один результат по общей I²C2. Для проверки конкретной ветви изолируйте вторую.'
                        if profile == 'v2' else 'I²C: подключайте одну пару за раз в порядке строк ниже.'),
                   f'{i2c_label("j5")}: SCL 2↔2, SDA 3↔3.',
                   f'{i2c_label("j4")} и {i2c_label("j11")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.',
-                  'Все внешние I²C V1 — одна I²C2.' if profile=='v1' else 'Отдельное гнездо и GPS1 — I²C2, GPS2 — I²C4.',
+                  'Все внешние I²C Mini 1.1 — одна I²C2.' if profile=='v1' else 'Отдельное гнездо и GPS1 — I²C2, GPS2 — I²C4.',
                   '', 'ADC: внешний источник → только полётник. POWER: контакт 3 напряжение, 4 ток. ADC: контакт 2 давление, 3 RSSI. Показаны вольты входа MCU после делителя.',
                   'Камера CVBS → CAM/2, VTX/2 → монитор. Сигнальная земля — контакт 3.',
                   'GPS1: safety — контакты 6 (сигнал), 7 (LED), 8 (3V3), 10 (GND). Зуммер — контакт 9. К тестеру эти аксессуары не подключать.',
-                  'POWER: контакт 6 +5 В, 1–2 GND. Контакт 5 на V1 +5 В, на V2/Vib отдельная линия +12 В.',
+                  'POWER: контакт 6 +5 В, 1–2 GND. Контакт 5 на Mini 1.1 +5 В, на Mini 1.2 и Mini 1.2 Vib отдельная линия +12 В.',
                   'При измерении тока нагрева USB проверяемой платы отключён.',
                   'SWD: 1 VREF, 2 SWCLK, 3 SWDIO, 4 GND. USB/SWD проверяются отдельным прибором/кабелем.',
                   '', 'ЗАПУСК: выбрать ревизию и COM тестера → «Подключить» → дождаться «Готово» → «Начать проверку». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
                   'Режимы SBUS и DShot в этом выпуске недоступны. Автоматической прошивки плат нет.']
         if profile == 'v2':
-            lines += ['', MINI12_I2C4_SCL, 'Проверка последовательного порта GPS2 доступна независимо от I²C4.']
+            lines += ['', MINI12_I2C4_SCL, 'Проверка последовательного порта GPS2 доступна независимо от I²C4.',
+                      'В Mini 1.3 владелец подтвердил исправление подтяжки. Для запуска Mini 1.3 нужен отдельный профиль.']
         self.instructions.setPlainText('\n'.join(lines))
 
     def closeEvent(self, event):

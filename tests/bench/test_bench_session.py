@@ -222,6 +222,14 @@ def test_skipped_step_counts_as_finished_but_not_passed():
     assert s.totals()['done']==1 and s.totals()['passed']==0 and s.totals()['unavailable']==2
 
 
+def test_archived_mini_11_roundtrips_with_correct_display_name():
+    archived = Session.from_report({'profile': 'v1', 'version': '0.3.6', 'results': {
+        'uart.j7.rx': {'state': 'blocked', 'code': 1006},
+    }})
+    assert archived.profile == 'v1' and archived.results['uart.j7.rx'].code == 1006
+    assert 'MYBOX DIAG · Mini 1.1' in archived.html_report()
+
+
 def test_v2_connected_setup_skips_only_missing_equipment_and_declares_shared_i2c():
     s = identified()
     s.setup = {'sd': False, 'pwm': False, 'rcin': True, 'all_i2c': True}

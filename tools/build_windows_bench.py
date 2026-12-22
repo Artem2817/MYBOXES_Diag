@@ -24,7 +24,7 @@ def main():
     env = os.environ.copy()
     env['QT_QPA_PLATFORM'] = 'offscreen'
     subprocess.run([sys.executable,str(ROOT/'tools/check_bench_ui.py'),'--output',str(ROOT/f'examples/ui-{VERSION}')],env=env,check=True,timeout=40)
-    name = f'MyboxDiag-{VERSION}-windows-x64'
+    name = f'MyboxDiag-{VERSION}-Mini-1.2-Windows-x64'
     if (output/(name+'.exe')).exists(): raise SystemExit('Use a new version; existing EXE is preserved')
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--windowed',
                     '--name', name, '--distpath', str(output), '--workpath', str(work/'work'), '--specpath', str(work),

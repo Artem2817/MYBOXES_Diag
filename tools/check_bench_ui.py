@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'pc'))
 from PySide6.QtWidgets import QApplication
 from mybox_bench.app import Window, setup_font, STYLE
+from mybox_bench.catalog import PENDING_MODELS, RUN_PROFILES
 
 
 def main():
@@ -22,14 +23,17 @@ def main():
     assert not window.start_button.isEnabled() and not window.action_panel.isVisible()
     assert not any(r.state in ('passed','manual_passed') for r in window.session.results.values())
     assert window.progress.value()==0
-    for index,profile in enumerate(('v1','v2','v2_vib')):
-        window.profile_box.setCurrentIndex(index); window.refresh_results(); window.refresh_readings()
+    assert window.profile_box.findData('v1') == -1
+    for model in PENDING_MODELS:
+        assert not window.profile_box.model().item(window.profile_box.findText(model)).isEnabled()
+    for profile in RUN_PROFILES:
+        window.profile_box.setCurrentIndex(window.profile_box.findData(profile)); window.refresh_results(); window.refresh_readings()
         application.processEvents()
         assert profile==window.session.profile and 'Проверка завершена' not in window.run_label.text()
         window.grab().save(str(args.output/(profile+'.png')))
     window.resize(1000,680); application.processEvents(); window.grab().save(str(args.output/'compact.png'))
     window.close()
-    (args.output/'validation.json').write_text(json.dumps(dict(ordinary_ui=True,profiles=3,
+    (args.output/'validation.json').write_text(json.dumps(dict(ordinary_ui=True,profiles=len(RUN_PROFILES),
         disconnected_controls_checked=True,physical_results_claimed=False),indent=2)+'\n',encoding='utf-8')
     print('Ordinary disconnected interface checked for all profiles')
 

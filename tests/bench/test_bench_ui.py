@@ -84,10 +84,12 @@ def test_frozen_sensor_counter_does_not_look_fresh(window):
     assert not window.session.readings('imu0')[1]
 
 
-def test_v1_has_no_heater_readout(window):
-    window.profile_box.setCurrentIndex(0)
-    window.refresh_readings()
-    assert window.sensor_table.rowCount() == 2
+def test_archived_and_future_models_cannot_be_selected_for_a_new_run(window):
+    assert window.profile_box.findData('v1') == -1
+    for label in ('Mini 1.3', 'Mini 1.3 Vib'):
+        index = window.profile_box.findText(label)
+        assert index >= 0 and not window.profile_box.model().item(index).isEnabled()
+    assert window.profile_box.currentText() == 'Mini 1.2'
 
 
 def test_profile_mismatch_clears_old_measurements(window):
@@ -130,11 +132,10 @@ def test_manual_instructions_remain_visible_on_sensor_tab(window):
 
 
 def test_selected_profile_has_its_actual_pwm_and_i2c_wiring(window):
-    window.profile_box.setCurrentIndex(0)
+    window.profile_box.setCurrentIndex(window.profile_box.findData('v2'))
     text=window.instructions.toPlainText()
-    assert 'PWM1: полётник J10/15 → тестер J10/14' in text and 'PWM14' in text and 'Все внешние I²C V1' in text
-    assert 'Telem2 / Ser2' not in text
-    window.profile_box.setCurrentIndex(2)
+    assert 'I²C для Mini 1.2 ↔ Mini 1.2' in text and 'R20' in text
+    window.profile_box.setCurrentIndex(window.profile_box.findData('v2_vib'))
     text = window.instructions.toPlainText()
     assert 'PWM1: полётник J10/14 → тестер J10/14' in text
     assert 'Telem2 / Ser2 · SERIAL1' in text and 'Telem3 / Ser3 · AUX' in text

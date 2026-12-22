@@ -1,5 +1,5 @@
 """Compatibility checks before any physical test is started."""
-from .catalog import PROFILES
+from .catalog import PROFILES, RUN_PROFILES
 from .labels import service_ports
 
 TESTER_VERSION = '0.3.6'
@@ -8,10 +8,10 @@ DUT_VERSION = '0.3.5'
 
 def tester_problem(info):
     if not info:
-        return 'Подключите V2-тестер по USB и выберите его COM-порт.'
+        return 'Подключите тестер на Mini 1.2 по USB и выберите его COM-порт.'
     if (info.get('role') != 'tester' or info.get('profile') != 'v2_tester'
             or type(info.get('protocol')) is not int or info['protocol'] != 3):
-        return 'Нужна прошивка V2-тестера с протоколом MBX3.'
+        return 'Тестеру на Mini 1.2 нужна диагностическая прошивка MBX3.'
     if info.get('version') != TESTER_VERSION:
         return f'Тестер: HEX {info.get("version", "не указана")}. Установите проверенную версию {TESTER_VERSION}.'
     if info.get('attempt_sync') is not True:
@@ -37,6 +37,8 @@ def dut_problem(info, profile):
 
 
 def start_problem(session, test_id=None):
+    if session.profile not in RUN_PROFILES:
+        return 'Профиль Mini 1.1 доступен для просмотра сохранённых отчётов.'
     problem = tester_problem(session.tester)
     if problem:
         return problem
