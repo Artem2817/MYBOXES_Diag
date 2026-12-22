@@ -7,6 +7,7 @@ import shutil
 import zipfile
 from bench_sources import pc_source_hash
 from build_dut import ROOT, VERSION, PROFILES, source_hash
+from intelhex import verified_full_hex
 
 
 def sha(path):
@@ -46,11 +47,17 @@ def main():
             raise ValueError('Unbuilt/current sources mismatch: '+profile)
         if validation['build_id']!=manifest['build_id'] or validation['profile']!=profile or not validation['descriptor_crc_verified'] or validation['files_checked']!=5:
             raise ValueError('Validated profile required: '+profile)
+        full=verified_full_hex(firmware,manifest['stem'])
+        shipped=[]
         for entry in manifest['files']:
             source=firmware/entry['name']
             if sha(source)!=entry['sha256']: raise ValueError('DUT checksum mismatch: '+entry['name'])
-            copy(source,entry['name'])
-        for suffix in ('-manifest.json','-validation.json'): copy(firmware/(key+suffix),key+suffix)
+            if source == full:
+                shipped.append(entry)
+        if len(shipped) != 1: raise ValueError('Exactly one full HEX per profile is required')
+        copy(full,full.name)
+        write(key+'-manifest.json',json.dumps({**manifest,'files':shipped,'bootloader_address':'0x08000000'},indent=2)+'\n')
+        copy(firmware/(key+'-validation.json'),key+'-validation.json')
         profiles[profile]={'build_id':manifest['build_id'],'board_id':manifest['board_id']}
     for source,name in [
         (ROOT/'docs/BENCH-DUT-0.3.4.ru.md','START.ru.md'),

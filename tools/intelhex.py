@@ -30,9 +30,20 @@ def write(path,memory):
         lines.append(record(0,start&65535,data))
     lines.append(':00000001FF');Path(path).write_text('\n'.join(lines)+'\n')
 
-def merge(boot,application,target):
+def _combined(boot,application):
     b=read(boot);a=read(application)
     if min(b)!=0x08000000 or max(b)>=0x08020000:raise ValueError('Bootloader address range')
     if min(a)!=0x08020000 or max(a)>=0x081c0000:raise ValueError('Application address range')
     if b.keys()&a.keys():raise ValueError('Bootloader/application overlap')
-    write(target,{**b,**a})
+    return {**b,**a}
+
+def merge(boot,application,target):
+    write(target,_combined(boot,application))
+
+def verified_full_hex(directory, stem):
+    directory = Path(directory)
+    full = directory / (stem + '-with-bootloader.hex')
+    expected = _combined(directory / (stem + '-bootloader.hex'), directory / (stem + '.hex'))
+    if read(full) != expected:
+        raise ValueError(f'Full HEX does not match the bootloader and application: {full.name}')
+    return full

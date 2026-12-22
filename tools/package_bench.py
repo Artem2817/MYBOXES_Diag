@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import zipfile
+from intelhex import verified_full_hex
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = '0.3.1'
@@ -18,9 +19,12 @@ def main():
     validation = json.loads((ROOT/'dist/firmware/tester-validation.json').read_text())
     if app['version'] != VERSION or tester['version'] != VERSION or tester['dut_images_built'] is not False or not validation['descriptor_crc_verified']:
         raise SystemExit('Matching verified tester and PC packages required')
+    full = verified_full_hex(ROOT/'dist/firmware',f'MyboxTester-{VERSION}-V2')
+    shipped = [entry for entry in tester['files'] if entry['name'] == full.name]
+    if len(shipped) != 1 or hashlib.sha256(full.read_bytes()).hexdigest() != shipped[0]['sha256']:
+        raise ValueError('Verified full tester HEX required')
     files = [(ROOT/'dist/windows-standalone'/app['file'],app['file']),
-             (ROOT/'dist/firmware'/f'MyboxTester-{VERSION}-V2-with-bootloader.hex',f'MyboxTester-{VERSION}-V2-with-bootloader.hex'),
-             (ROOT/'dist/firmware'/f'MyboxTester-{VERSION}-V2.hex',f'MyboxTester-{VERSION}-V2.hex'),
+             (full,full.name),
              (ROOT/'dist/bench-windows-package.json','windows-package.json'),
              (ROOT/'dist/firmware/tester-manifest.json','tester-manifest.json'),
              (ROOT/'dist/firmware/tester-validation.json','tester-validation.json'),
@@ -31,8 +35,7 @@ def main():
              (ROOT/'LICENSE','LICENSE')]
     for source,name in files:
         shutil.copy2(source,output/name)
-    packaged_tester = {**tester, 'package_content':'application_and_full_hex',
-                       'files':[f for f in tester['files'] if f['name'] in {n for _,n in files}]}
+    packaged_tester = {**tester, 'package_content':'full_hex', 'bootloader_address':'0x08000000', 'files':shipped}
     (output/'tester-manifest.json').write_text(json.dumps(packaged_tester,indent=2)+'\n')
     shutil.copytree(ROOT/'dist/windows-standalone/third-party-licenses',output/'third-party-licenses',dirs_exist_ok=True)
     (output/'START.ru.txt').write_text(

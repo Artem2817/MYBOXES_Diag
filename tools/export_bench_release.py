@@ -8,6 +8,7 @@ import shutil
 import zipfile
 from bench_sources import pc_source_hash
 from build_dut import ROOT, PROFILES, source_hash, VERSION as DUT_VERSION
+from intelhex import verified_full_hex
 
 VERSION='0.3.6'
 TESTER_VERSION='0.3.5'
@@ -41,7 +42,8 @@ def main():
         return dict(profile=profile,role=kind,version=manifest['version'],file=BASE+name,
                     sha256=sha(ROOT/'dist/firmware'/name),size=(ROOT/'dist/firmware'/name).stat().st_size,
                     build_id=manifest['build_id'],board_id=manifest['board_id'],hardware_tested=False,
-                    application_address='0x08020000',end_exclusive='0x081c0000',bootloader_included=True)
+                    bootloader_address='0x08000000',application_address='0x08020000',
+                    end_exclusive='0x081c0000',bootloader_included=True)
     manifests={}
     for key,profile in [('tester','v2_tester'),('dut-v1','v1'),('dut-v2','v2'),('dut-v2_vib','v2_vib')]:
         directory=ROOT/'dist/firmware'
@@ -57,14 +59,18 @@ def main():
                 if p.is_file(): digest.update(p.name.encode()+b'\0'+p.read_bytes())
             digest.update((ROOT/'hardware/bench_v2/hwdef.dat').read_bytes())
             if digest.hexdigest()[:16]!=manifest['build_id']: raise ValueError('Tester sources changed')
+        stem=manifest.get('stem',f'MyboxTester-{manifest["version"]}-V2')
+        full=verified_full_hex(directory,stem)
+        shipped=[]
         for entry in manifest['files']:
             source=directory/entry['name']
             if sha(source)!=entry['sha256']: raise ValueError('Image hash mismatch')
-            copy(source,kit/source.name)
-            if source.suffix=='.hex' and not source.name.endswith('-bootloader.hex'):
-                copy(source,output/source.name)
-            elif source.name.endswith('-with-bootloader.hex'): copy(source,output/source.name)
-        for suffix in ('-manifest.json','-validation.json'): copy(directory/(key+suffix),kit/(key+suffix))
+            if source == full:
+                shipped.append(entry)
+        if len(shipped) != 1: raise ValueError('Exactly one full HEX per role and profile is required')
+        copy(full,kit/full.name); copy(full,output/full.name)
+        write(kit/(key+'-manifest.json'),{**manifest,'files':shipped,'bootloader_address':'0x08000000'})
+        copy(directory/(key+'-validation.json'),kit/(key+'-validation.json'))
         manifests[profile]=manifest
     executable=ROOT/'dist/windows-standalone'/app['file']
     if sha(executable)!=app['sha256']: raise ValueError('EXE hash mismatch')
@@ -78,7 +84,8 @@ def main():
         digest,name=line.split('  ',1)
         source=dut_kit/name
         if sha(source)!=digest: raise ValueError('DUT package changed')
-        copy(source,kit/name)
+        if name.startswith('third-party-licenses/'):
+            copy(source,kit/name)
     copy(ROOT/f'docs/BENCH-RELEASE-{VERSION}.ru.md',kit/'START.ru.md')
     copy(ROOT/f'docs/BENCH-RELEASE-{VERSION}.ru.md',output/'START.ru.md')
     for name in ('BENCH-CONNECTIONS.ru.md','BENCH-PROTOCOL.ru.md','BENCH-DUT-0.3.4.ru.md','BENCH-FIRST-RUN.ru.md',f'BENCH-RELEASE-{VERSION}.ru.md'):
