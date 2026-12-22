@@ -25,7 +25,7 @@ def test_synchronized_firmware_pair_is_required_for_every_profile(profile):
 
 @pytest.mark.parametrize('code', [*error_catalog(), 8999])
 def test_every_code_has_a_distinguishing_check_or_unknown_fallback(code):
-    test = next(test for test in catalog('v2') if test.id == 'tester.usb')
+    test = next(test for test in catalog('v2') if test.id == 'dut.identity')
     result = Result(state='failed', code=code, detail='Первичные данные', stage='prepare')
     info = explain(test, result, 'v2')
     assert info['expected'] and info['distinguish'] and info['conclusion']

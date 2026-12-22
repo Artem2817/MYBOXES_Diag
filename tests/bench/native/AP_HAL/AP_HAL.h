@@ -14,14 +14,19 @@ class UARTDriver {
 public:
  enum flow_control { FLOW_CONTROL_DISABLE };
  std::deque<uint8_t> rx; std::vector<uint8_t> tx;
- void begin(uint32_t, uint16_t, uint16_t) {}
+ bool model_tx_buffer=false;
+ size_t configured_tx=65536, tx_limit=65536;
+ void begin(uint32_t, uint16_t, uint16_t capacity) { configured_tx=capacity<1024 ? 1024 : capacity; }
  void set_flow_control(flow_control) {}
  void discard_input() { rx.clear(); }
  size_t available() { return rx.size(); }
  int16_t read() { if(rx.empty()) return -1; auto b=rx.front(); rx.pop_front(); return b; }
- size_t txspace() { return 65536; }
- bool tx_pending() { return false; }
- size_t write(const uint8_t *p, size_t n) { tx.insert(tx.end(),p,p+n); return n; }
+ size_t txspace() {
+  const size_t capacity=model_tx_buffer && configured_tx<tx_limit ? configured_tx : tx_limit;
+  return tx.size()<capacity ? capacity-tx.size() : 0;
+ }
+ bool tx_pending() { return model_tx_buffer && !tx.empty(); }
+ size_t write(const uint8_t *p, size_t n) { const size_t available=txspace(); if(n>available) n=available; tx.insert(tx.end(),p,p+n); return n; }
 };
 struct GPIO {
  bool pins[128]{}; enum {INTERRUPT_BOTH=3};

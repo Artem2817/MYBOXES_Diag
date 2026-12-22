@@ -95,6 +95,61 @@ def test_adc_has_no_automatic_verdict_and_v1_extra_pwm_is_manual():
     assert not any(t.id == 'pwm.14.manual' for t in get_tests('v2'))
 
 
+def test_adc_report_distinguishes_fresh_null_stale_and_missing():
+    s = identified()
+    now = [0.0]
+    s.clock = lambda: now[0]
+    s.sensor(dict(sensor='adc.pressure', sample_count=10, sample_ms=1000, fresh=True, adc_voltage_v=1.2))
+    now[0] = 3.0
+    s.sensor(dict(sensor='adc.voltage', sample_count=41, sample_ms=4100, fresh=True, adc_voltage_v=1.25,
+                  adc_raw_count=1500, telemetry_tx_missed=2, control_uart=5))
+    s.sensor(dict(sensor='adc.current', sample_count=41, sample_ms=4100, fresh=True, adc_voltage_v=None))
+    report = s.report()
+    channels = report['adc_telemetry']
+    assert {key: value['state'] for key, value in channels.items()} == {
+        'voltage': 'fresh', 'current': 'unavailable', 'pressure': 'stale', 'rssi': 'missing'}
+    assert channels['voltage']['control_uart'] == 5 and channels['voltage']['telemetry_tx_missed'] == 2
+    assert channels['pressure']['relative_lag_ms'] == 3100
+    assert channels['current']['adc_voltage_v'] is None
+    assert Session.from_report(report).adc_telemetry() == channels
+    report.pop('adc_telemetry')  # Reports from 0.3.8 kept the original samples only.
+    rendered = Session.from_report(report)
+    assert rendered.adc_telemetry() == channels
+    assert 'Телеметрия АЦП' in rendered.html_report()
+
+
+def test_optional_checks_are_skipped_only_in_a_full_run_and_preserved_in_archive():
+    optional = {'heater.current', 'swd.external', 'tester.usb', 'usb.dut', 'buzzer.audio', 'safety.button', 'safety.led'}
+    live = identified()
+    sent = []
+    cycle = Cycle(live, lambda op, **args: sent.append((op, args)) or len(sent))
+    assert {test.id for test in live.tests if test.optional} == optional
+    cycle.start()
+    assert optional.isdisjoint([cycle.current, *cycle.queue])
+    assert {'heater.warmup', 'heater.off', 'led.visual', 'osd.video'} <= set(cycle.queue)
+    assert all(live.results[key].state == 'skipped' and live.results[key].evidence['optional_not_run'] for key in optional)
+    assert live.totals()['optional_not_run'] == 7 and live.totals()['skipped'] == 0
+
+    history = Session.from_report({'profile': 'v2', 'version': '0.3.8', 'results': {
+        'heater.current': {'state': 'blocked', 'code': 3105},
+        'swd.external': {'state': 'manual_passed', 'code': 0},
+        'tester.usb': {'state': 'passed', 'code': 0},
+        'usb.dut': {'state': 'skipped', 'code': 9002},
+        'heater.off': {'state': 'passed', 'code': 0},
+    }})
+    assert history.results['heater.current'].code == 3105
+    assert history.results['swd.external'].state == 'manual_passed'
+    assert history.results['tester.usb'].state == 'passed'
+    assert history.results['usb.dut'].state == 'skipped'
+    assert history.results['heater.off'].state == 'passed'
+    html = history.html_report()
+    assert all(title in html for title in ('Подогрев: изменение тока', 'SWD и режим загрузки',
+                                          'Связь ПК с тестером', 'USB проверяемой платы'))
+    sent.clear()
+    Cycle(history, lambda op, **args: sent.append((op, args))).start(list(optional))
+    assert not sent
+
+
 def test_missing_dut_blocks_remaining_cases_without_sensor_fault_claims():
     s = Session()
     s.tester = {'role': 'tester'}
@@ -107,7 +162,7 @@ def test_missing_dut_blocks_remaining_cases_without_sensor_fault_claims():
 def test_report_escapes_hardware_text_and_preserves_scope(tmp_path):
     s = identified()
     s.scope = 'software_fixture_no_hardware'
-    s.set_result('tester.usb', 'failed', 1006, '<script>danger</script>')
+    s.set_result('dut.identity', 'failed', 1006, '<script>danger</script>')
     report = s.save(tmp_path)
     html = (report/'report.html').read_text(encoding='utf-8')
     assert '<script>' not in html and '&lt;script&gt;' in html

@@ -44,7 +44,11 @@ int main(int argc,char **argv) {
 #endif
  if(argc!=2) return 2; setup();
  const char *scenario=argv[1];
- if(!strcmp(scenario,"serve")) return native_serve();
+ if(!strcmp(scenario,"serve") || !strcmp(scenario,"serve_bounded")) {
+  if(!strcmp(scenario,"serve_bounded"))
+   for(auto &uart:AP_HAL::instance.uarts) uart.model_tx_buffer=true;
+  return native_serve();
+ }
  call("{\"id\":1,\"op\":\"info\"}");
  ports[5]->tx.clear();
  if(!strcmp(scenario,"buffered_stop")) {

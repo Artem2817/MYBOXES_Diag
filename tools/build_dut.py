@@ -13,7 +13,7 @@ from intelhex import merge
 ROOT=Path(__file__).resolve().parents[1]
 PINNED='d730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD='MBX_V2_Dut'
-VERSION='0.3.5'
+VERSION='0.3.6'
 PROFILES={'v1':('MBX_V1_Dut','V1',1478,'MyboxH743_mini'),
           'v2':('MBX_V2_Dut','V2',1479,'MyboxH743_mini_v2'),
           'v2_vib':('MBX_V2Vib_Dut','V2-Vib',1480,'MyboxH743_mini_v2_vib')}

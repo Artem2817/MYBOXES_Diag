@@ -496,6 +496,10 @@ class BoardView(QWidget):
             target = active_test if active_changed and active_test else selected_test or active_test
             if target:
                 self._follow(target)
+            elif self._focus and session.by_id[self._focus].optional:
+                self._focus = ''
+                self._location = ''
+                self._show_unmapped = False
         self._draw()
 
     def _draw(self):
@@ -518,7 +522,7 @@ class BoardView(QWidget):
         known = {node.key: [] for node in nodes}
         unmapped = []
         for test in tests:
-            if not self._matches_board(test.id):
+            if test.optional or not self._matches_board(test.id):
                 continue
             locations = self._locations(test.id)
             if not locations:
@@ -555,6 +559,11 @@ class BoardView(QWidget):
             self.location_title.setText('Выберите узел')
             rows = []
             note = ''
+        focused_test = self._session.by_id.get(self._focus)
+        if focused_test and focused_test.optional and (
+                self._show_unmapped or node and (face, node.key) in self._locations(focused_test.id)):
+            rows = [focused_test]
+            note += '\nНеобязательная проверка.'
         focus = self._focus if any(t.id == self._focus for t in rows) else next(
             (t.id for t in rows if t.id == self._active or t.id == self._selected), '')
         self._show_results(rows, focus, note)
@@ -564,7 +573,7 @@ class BoardView(QWidget):
 
     def _status_kind(self, result):
         if result.state == 'skipped' and any(result.evidence.get(key) for key in
-                                             ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed')):
+                                             ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed', 'optional_not_run')):
             return 'neutral'
         return STATUS_KIND.get(result.state, 'neutral')
 
@@ -579,10 +588,10 @@ class BoardView(QWidget):
         self.note.setText(note)
         self.note.setVisible(bool(note))
         self.results.clear()
-        counts = self._counts(tests)
+        counts = self._counts([test for test in tests if not test.optional])
         counts_text = '   '.join(f'<span style="color:{color}">{glyph} {text}: {counts[key]}</span>'
                                  for key, (color, _, glyph, text) in COLORS.items() if counts[key])
-        self.summary.setText(counts_text or ('Нет отдельной проверки' if self._location else ''))
+        self.summary.setText(counts_text or ('Нет отдельной проверки' if self._location and not tests else ''))
         metrics = self.results.fontMetrics()
         width = max(130, self.results.viewport().width() - self.results.verticalScrollBar().sizeHint().width() - 13)
         for test in tests:

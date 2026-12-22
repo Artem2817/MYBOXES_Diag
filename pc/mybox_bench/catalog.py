@@ -7,6 +7,10 @@ PROFILES = {'v1': 'Mini 1.1', 'v2': 'Mini 1.2', 'v2_vib': 'Mini 1.2 Vib'}
 RUN_PROFILES = ('v2', 'v2_vib')
 PENDING_MODELS = ('Mini 1.3', 'Mini 1.3 Vib')
 TESTER_LABEL = 'Тестер на Mini 1.2'
+OPTIONAL_TEST_IDS = frozenset({
+    'heater.current', 'swd.external', 'usb.dut', 'tester.usb',
+    'buzzer.audio', 'safety.button', 'safety.led',
+})
 
 
 @dataclass(frozen=True)
@@ -18,6 +22,10 @@ class Test:
     needs_dut: bool = True
     timeout_s: float = 12
     prompt: str = ''
+
+    @property
+    def optional(self):
+        return self.id in OPTIONAL_TEST_IDS
 
 
 def tests_for(profile):

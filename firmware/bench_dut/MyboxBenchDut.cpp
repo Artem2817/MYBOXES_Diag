@@ -18,6 +18,8 @@ DutHardware hw;
 AP_HAL::UARTDriver *ports[6]{};
 bench::Parser parsers[6];
 uint32_t sequence=0, last_link=0, streamed=0, dropped=0;
+uint32_t telemetry_tx_missed=0;
+uint8_t telemetry_slot=0;
 uint8_t control=5;
 bool connected=false;
 char uid[50]{};
@@ -53,7 +55,11 @@ void send(uint8_t port,uint8_t kind,const char *format,...) {
     va_list args; va_start(args,format); const int n=vsnprintf(json,sizeof(json),format,args); va_end(args);
     if(n<0 || n>bench::MAX_PAYLOAD) { dropped++; return; }
     if(!pending_count && write_frame(port,kind,json)) return;
-    if(kind==4 || pending_count==4) { dropped++; return; }
+    if(kind==4 || pending_count==4) {
+        if(kind==4) { telemetry_tx_missed++; }
+        dropped++;
+        return;
+    }
     pending[pending_count].port=port; pending[pending_count].kind=kind;
     memcpy(pending[pending_count++].body,json,n+1);
 }
@@ -78,7 +84,7 @@ void result(const char *state,uint16_t code,const char *detail,const char *expec
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.5\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.6\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
@@ -221,7 +227,10 @@ void command(uint8_t port,const bench::Command &c) {
     strncpy(work.test,c.test,sizeof(work.test)-1);
     if(!strcmp(c.op,"uart_send") || !strcmp(c.op,"uart_receive") || !strcmp(c.op,"flow_step")) {
         if(c.port<1 || c.port>5 || c.port==control || c.baud!=115200) { ack(port,c.id,false,1001); stop(); return; }
-        work.port=c.port; ports[c.port]->begin(115200,512,512); ports[c.port]->discard_input(); parsers[c.port].used=0;
+        // setup() already configured this baud rate. This port may later carry the service link.
+        work.port=c.port;
+        ports[c.port]->discard_input();
+        parsers[c.port].used=0;
         if(!strcmp(c.op,"flow_step")) {
             if((c.port!=1 && c.port!=2) || c.channel>1) { ack(port,c.id,false,1001); stop(); return; }
             const auto gpio=c.port==1?GPIOD:GPIOE; const unsigned rts=c.port==1?4:9,cts=c.port==1?3:10;
@@ -371,28 +380,29 @@ void advance() {
     }
 }
 
-void telemetry() {
-    const uint32_t now=AP_HAL::millis();
-    for(unsigned i=0;i<profile::IMUS;i++) {
+void telemetry(uint32_t now) {
+    constexpr unsigned before_adc=profile::IMUS+profile::BAROS+unsigned(profile::HEATER);
+    const unsigned slot=telemetry_slot;
+    telemetry_slot=(telemetry_slot+1U)%(before_adc+4U);
+    if(slot<profile::IMUS) {
+        const unsigned i=slot;
         const auto &s=hw.imu_at(i);
         send(control,4,"{\"uid\":\"%s\",\"sensor\":\"imu%u\",\"sample_ms\":%lu,\"sample_count\":%lu,\"io_errors\":%lu,\"fresh\":%s,\"accel_m_s2\":[%.5f,%.5f,%.5f],\"gyro_deg_s\":[%.5f,%.5f,%.5f],\"temperature_c\":%.3f}",uid,i,(unsigned long)s.last_ms,(unsigned long)s.count,(unsigned long)s.errors,fresh(s,now,250)?"true":"false",(double)s.accel[0],(double)s.accel[1],(double)s.accel[2],(double)s.gyro[0],(double)s.gyro[1],(double)s.gyro[2],(double)s.temperature);
-    }
-    for(unsigned i=0;i<profile::BAROS;i++) {
+    } else if(slot<profile::IMUS+profile::BAROS) {
+        const unsigned i=slot-profile::IMUS;
         const auto &b=hw.baro_at(i);
         send(control,4,"{\"uid\":\"%s\",\"sensor\":\"baro%u\",\"sample_ms\":%lu,\"sample_count\":%lu,\"io_errors\":%lu,\"fresh\":%s,\"pressure_pa\":%.3f,\"temperature_c\":%.3f}",uid,i,(unsigned long)b.last_ms,(unsigned long)b.count,(unsigned long)b.errors,fresh(b,now,500)?"true":"false",(double)b.pressure,(double)b.temperature);
-    }
-    if(profile::HEATER) {
+    } else if(slot<before_adc) {
         const auto &s=hw.heat_sample();
         const bool active=hw.heater_active();
         send(control,4,"{\"uid\":\"%s\",\"sensor\":\"heater\",\"imu_instance\":%u,\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"command_ms\":%lu,\"heater_active\":%s,\"target_c\":%.2f,\"temperature_c\":%.3f,\"output_percent\":%.1f,\"fault\":%u}",uid,profile::HEAT_IMU,(unsigned long)s.last_ms,(unsigned long)s.count,fresh(s,now,250)?"true":"false",(unsigned long)now,active?"true":"false",(double)hw.heat_target,(double)s.temperature,active?(double)hw.heat_output:0.0,hw.heat_fault);
-    }
-    const char *names[]={"voltage","current","pressure","rssi"};
-    for(unsigned i=0;i<4;i++) {
-        if(!isfinite(hw.adc[i])) continue;
+    } else {
+        const unsigned i=slot-before_adc;
+        const char *names[]={"voltage","current","pressure","rssi"};
         char volts[26]="null",raw[26]="null";
-        if(isfinite(hw.adc[i])) { snprintf(volts,sizeof(volts),"%.5f",(double)hw.adc[i]); }
-        if(isfinite(hw.adc_raw[i])) { snprintf(raw,sizeof(raw),"%.2f",(double)hw.adc_raw[i]); }
-        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"adc.%s\",\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"adc_voltage_v\":%s,\"adc_raw_count\":%s,\"timestamp_source\":\"hal_readout\"}",uid,names[i],(unsigned long)hw.adc_ms,(unsigned long)hw.adc_count,hw.adc_count && now-hw.adc_ms<500?"true":"false",volts,raw);
+        if(hw.adc_count && isfinite(hw.adc[i])) { snprintf(volts,sizeof(volts),"%.5f",(double)hw.adc[i]); }
+        if(hw.adc_count && isfinite(hw.adc_raw[i])) { snprintf(raw,sizeof(raw),"%.2f",(double)hw.adc_raw[i]); }
+        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"adc.%s\",\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"adc_voltage_v\":%s,\"adc_raw_count\":%s,\"timestamp_source\":\"hal_readout\",\"control_uart\":%u,\"telemetry_tx_missed\":%lu}",uid,names[i],(unsigned long)hw.adc_ms,(unsigned long)hw.adc_count,hw.adc_count && now-hw.adc_ms<500?"true":"false",volts,raw,unsigned(control),(unsigned long)telemetry_tx_missed);
     }
 }
 struct Guard { void tick() { hw.guard(); } } guard;
@@ -428,10 +438,11 @@ void loop() {
         if(connected && control==stop_ack_port) { ack(stop_ack_port,stop_ack_id,true); }
         stop_ack_id=0;
     }
-    if(connected && work.mode!=Mode::UartTx && now-streamed>=(profile::VIB?250U:200U)) { streamed=now; telemetry(); }
     if(pending_count && write_frame(pending[0].port,pending[0].kind,pending[0].body)) {
         pending_count--; for(unsigned i=0;i<pending_count;i++) pending[i]=pending[i+1];
     }
+    // At most one sample frame per slot; acknowledgements and results always go first.
+    if(connected && work.mode!=Mode::UartTx && now-streamed>=25) { streamed=now; telemetry(now); }
     if(work.mode!=Mode::Manual) hal.gpio->write(91,(now/400)&1U);
     hal.scheduler->delay_microseconds(500);
 }

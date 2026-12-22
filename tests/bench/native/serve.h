@@ -7,6 +7,7 @@ inline int native_serve() {
  while(fgets(line,sizeof(line),stdin)) {
   unsigned value=0,port=0; char data[12000]{};
   if(sscanf(line,"tick %u",&value)==1) fake_ms=value;
+  else if(sscanf(line,"txlimit %u %u",&port,&value)==2 && port<6) AP_HAL::instance.uarts[port].tx_limit=value;
   else if(sscanf(line,"pads %u %u",&value,&port)==2) { fake_pads[GPIOD][3]=value; fake_pads[GPIOE][10]=port; }
   else if(sscanf(line,"rx %u %11999s",&port,data)==2 && port<6) {
    for(size_t i=0;i+1<strlen(data);i+=2) { unsigned b=0; sscanf(data+i,"%2x",&b); AP_HAL::instance.uarts[port].rx.push_back(b); }

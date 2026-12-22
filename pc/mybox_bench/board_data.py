@@ -28,7 +28,7 @@ V2_TOP = (
     Site('sd', 'microSD', .22, .58, .25, .16, 'Разъём тестовой карты памяти на лицевой стороне.'),
     Site('osd', 'OSD', .31, .77, .14, .075, 'Видеоналожение. Видимый результат зависит также от камеры и монитора.'),
     Site('led', 'LED', .50, .52, .11, .046, 'Управляемый индикатор платы. Его состояние подтверждает оператор.'),
-    Site('boot', 'BOOT', .95, .69, .08, .055, 'Кнопка входа в загрузчик. Место контактов SWD на этой сборке не подтверждено.'),
+    Site('boot', 'BOOT', .95, .69, .08, .055, 'Кнопка входа в загрузчик.'),
 )
 
 V2_BOTTOM = (
@@ -62,7 +62,7 @@ V1_TOP = (
     Site('sd', 'microSD', .22, .59, .25, .16),
     Site('osd', 'OSD', .31, .79, .14, .075),
     Site('aux', 'Доп. порт (AUX)', .54, .92, .24, .075, 'Отдельное четырёхконтактное гнездо на лицевой стороне V1.'),
-    Site('boot', 'BOOT', .94, .65, .10, .055, 'Кнопка входа в загрузчик. Место контактов SWD на этой сборке не подтверждено.'),
+    Site('boot', 'BOOT', .94, .65, .10, .055, 'Кнопка входа в загрузчик.'),
 )
 
 V1_BOTTOM = (
@@ -125,7 +125,7 @@ def board_note(profile):
 
 _UART = {'j13': 'telem1', 'j7': 'telem2', 'j4': 'gps1', 'j11': 'gps2', 'j14': 'aux'}
 _LOCATION = {
-    'tester.usb': ('usb',), 'usb.dut': ('usb',),
+    'tester.usb': ('usb',), 'usb.dut': ('usb',), 'swd.external': ('boot',),
     'dut.identity': ('telem1', 'aux'), 'can.1': ('can1',), 'can.2': ('can2',),
     'i2c.j5': ('i2c',), 'i2c.j4': ('gps1',), 'i2c.j11': ('gps2',),
     'sd.rw': ('sd',), 'flash.read': ('mcu',), 'ram.scratch': ('mcu',),
@@ -133,7 +133,7 @@ _LOCATION = {
     'led.visual': ('led',), 'buzzer.audio': ('gps1',),
     'safety.button': ('gps1',), 'safety.led': ('gps1',),
     'stress.combined': ('sd', 'imu0', 'baro0'),
-    'dshot.capture': ('pwm',), 'swd.external': ('boot',),
+    'dshot.capture': ('pwm',),
 }
 
 
@@ -172,12 +172,12 @@ def test_scope(test_id):
 
 
 def test_note(test_id, profile):
+    if test_id == 'swd.external':
+        return 'Показана кнопка BOOT. Место контактов SWD на плате не подтверждено.'
     if test_id in ('can.1', 'can.2'):
         return 'Результат относится к обмену по цепи CAN. Состояние отдельного трансивера и место сбоя им не определяются.'
     if test_id.startswith('imu.0.'):
         return 'Питание показано как часть цепи IMU. Отдельного измерения стабилизатора нет.'
-    if test_id == 'swd.external':
-        return 'Показана кнопка BOOT. Место контактов SWD на плате не подтверждено.'
     if profile == 'v2_vib' and test_id == 'stress.combined':
         return 'На схеме показаны узлы основной платы. Прогон включает датчики модуля Vib, положение которых не подтверждено.'
     if profile == 'v2_vib' and test_id.startswith(('imu.1.', 'baro.1.', 'heater.')):

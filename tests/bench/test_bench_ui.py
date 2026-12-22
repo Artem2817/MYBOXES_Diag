@@ -139,6 +139,7 @@ def test_selected_profile_has_its_actual_pwm_and_i2c_wiring(window):
     text = window.instructions.toPlainText()
     assert 'PWM1: полётник J10/14 → тестер J10/14' in text
     assert 'Telem2 / Ser2 · SERIAL1' in text and 'Telem3 / Ser3 · AUX' in text
+    assert 'SWD' not in text and 'измерении тока нагрева' not in text
 
 
 def test_problem_filter_keeps_active_operator_step_visible(window):
@@ -212,7 +213,7 @@ def test_full_run_reidentifies_dut_and_selected_run_sends_only_one_test(window):
     window.cycle.send=lambda op,**fields:sent.append((op,fields)) or len(sent)
     window.start()
     assert window.session.dut['uid']=='DUT-FIXTURE'
-    assert window.cycle.current=='tester.usb' and window.cycle.queue[0]=='dut.identity'
+    assert window.cycle.current=='dut.identity' and window.cycle.queue[0]=='uart.j13.tx'
     window.cycle.stop()
     window.start()
     assert sent[-1][0] == 'stop'
@@ -222,12 +223,38 @@ def test_full_run_reidentifies_dut_and_selected_run_sends_only_one_test(window):
     window.table.selectRow(list(window.session.by_id).index('uart.j7.rx'))
     window.start()
     assert sent==[('run',{'test':'uart.j7.rx','profile':'v2'})]
+
+
+def test_optional_section_starts_one_check_and_never_tints_shared_board_nodes(window):
+    identify(window)
+    rows = {test.id: row for row, test in enumerate(window.session.tests)}
+    optional = {test.id for test in window.session.tests if test.optional}
+    assert len(optional) == 7 and all(window.table.isRowHidden(rows[key]) for key in optional)
+    window.session.set_result('uart.j4.rx', 'passed')
+    window.session.set_result('safety.button', 'blocked', 3503, 'Переход не зарегистрирован')
+    window.refresh_results()
+    window.board_view.update_state(window.session, selected_test='uart.j4.rx')
+    assert window.board_view.drawing._states['gps1'] == 'passed'
+    assert '3503' not in window.board_view.summary.text()
+    assert all('Кнопка safety' not in window.board_view.results.item(i).text()
+               for i in range(window.board_view.results.count()))
+
+    sent = []
+    window.cycle.send = lambda op, **fields: sent.append((op, fields)) or len(sent)
+    window.optional_button.click()
+    assert all(not window.table.isRowHidden(rows[key]) for key in optional)
+    window.table.selectRow(rows['safety.button'])
+    assert window.board_view.drawing._states['gps1'] == 'passed'
+    window.start()
+    assert window.cycle.waiting_manual and not sent
+    window.cycle.continue_step()
+    assert sent == [('run', {'test': 'safety.button', 'profile': 'v2'})]
     assert not window.cycle.queue
 
 
 def test_tester_usb_can_be_checked_without_dut(window):
     identify(window); window.session.dut=None
-    window.mode_box.setCurrentIndex(1)
+    window.optional_button.click()
     window.table.selectRow(0)
     assert window.start_button.isEnabled()
     assert 'Связь ПК' in window.readiness_label.text()

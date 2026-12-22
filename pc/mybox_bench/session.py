@@ -17,9 +17,26 @@ LABELS = {'not_tested': 'Не проверено', 'running': 'Проверяе�
           'failed': 'Ошибка', 'blocked': 'Нет условий', 'needs_action': 'Нужно действие',
           'manual_passed': 'Подтверждено оператором', 'manual_failed': 'Отклонено оператором',
           'unavailable': 'Недоступно', 'cancelled': 'Остановлено', 'skipped': 'Пропущено'}
+ADC_CHANNELS = {'voltage': 'Напряжение', 'current': 'Ток', 'pressure': 'Давление', 'rssi': 'RSSI'}
+ADC_STATUS = {'fresh': 'Свежие данные', 'stale': 'Устарело', 'missing': 'Нет данных',
+              'unavailable': 'Канал недоступен', 'invalid': 'Вне диапазона'}
+ADC_MAX_AGE = 2
+
+
+def adc_state(body, fresh):
+    if not body:
+        return 'missing'
+    if not fresh:
+        return 'stale'
+    value = body.get('adc_voltage_v')
+    if value is None:
+        return 'unavailable'
+    return 'fresh' if type(value) in (float, int) and 0 <= value <= 3.3 else 'invalid'
 
 
 def result_label(result):
+    if result.evidence.get('optional_not_run'):
+        return 'Не запускалась'
     if result.evidence.get('not_connected'):
         return 'Пропущено — не подключено'
     if result.evidence.get('i2c4_scl_unconfirmed'):
@@ -72,6 +89,11 @@ class Session:
                 session.results[key] = result
         if isinstance(report.get('events'), list):
             session.events = [event for event in report['events'] if isinstance(event, dict)]
+        raw = report.get('telemetry')
+        session.archived_telemetry = {name: body for name, body in raw.items() if isinstance(body, dict)} if isinstance(raw, dict) else {}
+        saved = report.get('adc_telemetry')
+        if isinstance(saved, dict):
+            session.archived_adc_status = saved
         return session
 
     def configure(self, profile, *, keep_dut=False):
@@ -88,6 +110,8 @@ class Session:
         self.created = datetime.now(timezone.utc).isoformat()
         self.events = []
         self.telemetry = {}
+        self.archived_telemetry = None
+        self.archived_adc_status = {}
         self.setup = {}
 
     def log(self, event, **fields):
@@ -162,11 +186,48 @@ class Session:
             return True
         return self.readings(sensor, max_age)[1]
 
-    def totals(self):
+    def adc_telemetry(self):
+        archived = self.archived_telemetry is not None
+        samples = self.archived_telemetry if archived else {key: item['body'] for key, item in self.telemetry.items()}
+        reference = None
+        for sample in samples.values():
+            for key in ('sample_ms', 'command_ms'):
+                stamp = sample.get(key)
+                if type(stamp) is int and 0 < stamp <= 0xffffffff:
+                    if reference is None or 0 < ((stamp-reference) & 0xffffffff) < 0x80000000:
+                        reference = stamp
+        channels = {}
+        for key in ADC_CHANNELS:
+            name = 'adc.' + key
+            body = samples.get(name, {})
+            stamp = body.get('sample_ms')
+            lag = ((reference-stamp) & 0xffffffff) if reference is not None and type(stamp) is int and stamp > 0 else None
+            if archived:
+                fresh = body.get('fresh') is True and (lag is None or lag < ADC_MAX_AGE*1000)
+                saved = self.archived_adc_status.get(key, {})
+                status = saved.get('state') if isinstance(saved, dict) else None
+                state = status if isinstance(status, str) and status in ADC_STATUS else adc_state(body, fresh)
+            else:
+                state = adc_state(body, self.readings(name, ADC_MAX_AGE)[1])
+            channels[key] = {'state': state, 'sample_ms': stamp, 'sample_count': body.get('sample_count'),
+                             'relative_lag_ms': lag, 'adc_voltage_v': body.get('adc_voltage_v'),
+                             'adc_raw_count': body.get('adc_raw_count'), 'control_uart': body.get('control_uart'),
+                             'telemetry_tx_missed': body.get('telemetry_tx_missed')}
+        return channels
+
+    def totals(self, *, optional=None):
         counts = {state: 0 for state in LABELS}
-        for result in self.results.values():
+        not_run = 0
+        for test in self.tests:
+            if optional is not None and optional != test.optional:
+                continue
+            result = self.results[test.id]
+            if result.evidence.get('optional_not_run'):
+                not_run += 1
+                continue
             counts[result.state] += 1
         counts['done'] = sum(v for k, v in counts.items() if k not in ('not_tested', 'running', 'needs_action', 'unavailable'))
+        counts['optional_not_run'] = not_run
         return counts
 
     def report(self):
@@ -176,7 +237,9 @@ class Session:
                 'results': {k: asdict(v) for k, v in self.results.items()}, 'summary': self.totals(),
                 'diagnostics': {test.id: explain(test, self.results[test.id], self.profile) for test in self.tests
                                 if self.results[test.id].state in ('failed', 'manual_failed', 'blocked', 'cancelled')},
-                'telemetry': {k: v['body'] for k, v in self.telemetry.items()}, 'events': self.events,
+                'telemetry': self.archived_telemetry if self.archived_telemetry is not None else
+                {k: v['body'] for k, v in self.telemetry.items()},
+                'adc_telemetry': self.adc_telemetry(), 'events': self.events,
                 'adc_scope': 'profile_conversion_when_confirmed_no_automatic_verdict'}
 
     def save(self, parent):
@@ -191,7 +254,7 @@ class Session:
         def display(value):
             return escape(str(value)) if value is not None and value != '' else '—'
 
-        rows = []
+        rows = {True: [], False: []}
         for test in self.tests:
             r = self.results[test.id]
             info = explain(test, r, self.profile)
@@ -201,7 +264,7 @@ class Session:
                      ('Как различить', info['distinguish']), ('Оператору', '\n'.join(info['checks'])),
                      ('Исходные поля', json.dumps(r.evidence, ensure_ascii=False, indent=2))]
             fields = ''.join(f'<dt>{display(name)}</dt><dd>{display(value)}</dd>' for name, value in items if value)
-            rows.append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
+            rows[test.optional].append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
                         f'</td><td>{display(r.code or "—")}</td><td>{display(info["summary"] or r.detail)}'
                         f'<details><summary>Подробности</summary><p>{display(r.detail)}</p><dl>{fields}</dl></details></td></tr>')
         title = 'MYBOX DIAG · ' + PROFILES[self.profile] + ' · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
@@ -217,12 +280,23 @@ class Session:
                 html += f'<p>{label} · {display(identity.get("version"))} · сборка {display(identity.get("build_id"))}</p>'
         counts = self.totals()
         html += '<p>Проверено: %s; подтверждено оператором: %s; ошибок: %s; нет условий: %s; пропущено: %s; недоступно: %s.</p>' % (counts['passed'], counts['manual_passed'], counts['failed']+counts['manual_failed'], counts['blocked'], counts['skipped'], counts['unavailable'])
-        html += '<p>Сеанс: ' + display(self.session_id) + '</p><table><thead><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Результат</th></tr></thead><tbody>'
+        html += f'<p>Сеанс: {display(self.session_id)}. Необязательных шагов без запуска: {counts["optional_not_run"]}.</p>'
+        table = '<table><thead><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Результат</th></tr></thead><tbody>'
         timeline = [event for event in self.events if event.get('event') in
                     ('operator_setup', 'dut_identity', 'dut_link', 'control_handoff', 'stop', 'stop_ack', 'dut_ready', 'stop_unconfirmed')]
-        html += ''.join(rows) + '</tbody></table>'
+        html += table + ''.join(rows[False]) + '</tbody></table>'
+        html += '<details><summary>Необязательные проверки</summary>' + table + ''.join(rows[True]) + '</tbody></table></details>'
         if timeline:
             html += '<details><summary>Подготовка, связь и остановка</summary><pre>' + display(json.dumps(timeline, ensure_ascii=False, indent=2)) + '</pre></details>'
+        html += ('<h2>Телеметрия АЦП</h2><table><thead><tr><th>Канал</th><th>Состояние</th>'
+                 '<th>Вход ADC, В</th><th>Сырой код</th><th>Выборка DUT, мс</th>'
+                 '<th>Отставание, мс</th><th>Служебный UART</th><th>Пропуски передачи DUT</th></tr></thead><tbody>')
+        for key, adc in self.adc_telemetry().items():
+            values = (ADC_CHANNELS[key], ADC_STATUS[adc['state']], adc['adc_voltage_v'], adc['adc_raw_count'],
+                      adc['sample_ms'], adc['relative_lag_ms'], adc['control_uart'], adc['telemetry_tx_missed'])
+            html += '<tr>' + ''.join(f'<td>{display(value)}</td>' for value in values) + '</tr>'
+        html += ('</tbody></table><p>Отставание рассчитано от самой поздней записанной выборки DUT. '
+                 'Счётчик пропусков относится ко всей телеметрии DUT с момента его запуска.</p>')
         html += '</html>'
         return html
 
@@ -249,17 +323,27 @@ class Cycle:
         return self.current is not None
 
     def start(self, ids=None):
-        if self.busy or self.stop_problem:
+        if self.busy or self.stop_problem or self.session.archived_telemetry is not None:
             return
         self.full_run = ids is None
-        self.queue = [key for key in (ids or self.session.by_id) if self.session.by_id[key].method != 'unavailable']
+        candidate_ids = self.session.by_id if self.full_run else ids
+        self.queue = []
+        for key in candidate_ids:
+            test = self.session.by_id.get(key)
+            if not test or test.method == 'unavailable':
+                continue
+            if self.full_run and test.optional:
+                self.session.set_result(key, 'skipped', detail='Необязательная проверка запускается отдельно.',
+                                        origin='pc', evidence={'optional_not_run': True})
+            else:
+                self.queue.append(key)
         control = (self.session.dut or {}).get('control_uart')
         main = 'j7' if self.session.profile == 'v1' else 'j13'
         if control in (1, 5):
             service, spare = (main, 'j14') if control == 1 else ('j14', main)
             reserve = [f'uart.{spare}.{direction}' for direction in ('tx', 'rx')]
             if self.full_run and control == 1:
-                self.queue = self.queue[:2] + reserve + [key for key in self.queue[2:] if key not in reserve]
+                self.queue = ['dut.identity', *reserve, *(key for key in self.queue if key != 'dut.identity' and key not in reserve)]
             elif not self.full_run and len(self.queue) == 1 and self.queue[0].startswith(f'uart.{service}.'):
                 self.queue = reserve + self.queue
         self._next()

@@ -20,7 +20,7 @@ from .catalog import PENDING_MODELS, PROFILES, RUN_PROFILES, TESTER_LABEL
 from .diagnosis import error_catalog, explain, handoff_block, recovery_text
 from .labels import MINI12_I2C4_SCL, RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
 from .readiness import TESTER_VERSION, DUT_VERSION, tester_problem, dut_problem, start_problem
-from .session import Cycle, LABELS, Session, result_label
+from .session import ADC_STATUS, Cycle, LABELS, Session, adc_state, result_label
 from .transport import Transport, ports
 
 STYLE = '''
@@ -233,6 +233,14 @@ class Window(QMainWindow):
         layout.addWidget(self.tabs, 1)
         tests_page = QWidget()
         tests_layout = QVBoxLayout(tests_page)
+        section_row = QHBoxLayout()
+        self.optional_button = QPushButton('Необязательные проверки')
+        self.optional_button.setCheckable(True)
+        self.optional_button.setToolTip('Открыть проверки для отдельного запуска')
+        self.optional_button.clicked.connect(self.toggle_optional_checks)
+        section_row.addWidget(self.optional_button)
+        section_row.addStretch()
+        tests_layout.addLayout(section_row)
         filter_row = QHBoxLayout()
         filter_row.addWidget(QLabel('Объём:'))
         filter_row.addWidget(self.mode_box)
@@ -377,7 +385,7 @@ class Window(QMainWindow):
 
     def selected_id(self):
         row = self.table.currentRow()
-        return self.session.tests[row].id if 0 <= row < len(self.session.tests) else None
+        return self.session.tests[row].id if 0 <= row < len(self.session.tests) and not self.table.isRowHidden(row) else None
 
     def set_chart(self, group, window_s):
         self.plot.group = group
@@ -405,10 +413,19 @@ class Window(QMainWindow):
 
     def select_board_test(self, test_id):
         if test_id in self.session.by_id:
+            self.optional_button.setChecked(self.session.by_id[test_id].optional)
+            self.apply_filter()
             row = list(self.session.by_id).index(test_id)
             self.table.setRowHidden(row, False)
             self.table.selectRow(row)
             self.table.scrollToItem(self.table.item(row, 0))
+
+    def toggle_optional_checks(self, visible):
+        self.table.setCurrentCell(-1, -1)
+        self.result_filter.setCurrentIndex(0)
+        if visible:
+            self.mode_box.setCurrentIndex(self.mode_box.findData('selected'))
+        self.refresh_results()
 
     def mode_changed(self):
         if hasattr(self, 'tabs') and self.mode_box.currentData() == 'selected':
@@ -418,7 +435,7 @@ class Window(QMainWindow):
     def launch_problem(self, test_id=None):
         if self.cycle.stop_problem:
             return self.cycle.stop_problem
-        if test_id and self.session.by_id[test_id].method == 'unavailable':
+        if test_id and (test_id not in self.session.by_id or self.session.by_id[test_id].method == 'unavailable'):
             return 'Этот режим пока недоступен. Выберите другую проверку.'
         return start_problem(self.session, test_id)
 
@@ -638,6 +655,7 @@ class Window(QMainWindow):
         self.clear_charts()
         self.last_sensor_counts.clear()
         self.focused_test = None
+        self.optional_button.setChecked(False)
         self.result_filter.setCurrentIndex(0)
         self.run_in_progress = True
         self.cycle.start()
@@ -713,7 +731,7 @@ class Window(QMainWindow):
         if not hasattr(self, 'table'):
             return
         self.table.setRowCount(len(self.session.tests))
-        done = failed = 0
+        show_optional = self.optional_button.isChecked()
         colors = {'passed': '#65dfc4', 'manual_passed': '#65dfc4', 'failed': '#ff969b',
                   'manual_failed': '#ff969b', 'needs_action': '#f0ca75', 'running': '#f0ca75',
                   'blocked': '#f0ca75', 'cancelled': '#f0ca75', 'skipped': '#f0ca75'}
@@ -729,11 +747,12 @@ class Window(QMainWindow):
                     item.setText(value)
                 item.setToolTip(value)
                 neutral = result.state == 'skipped' and any(result.evidence.get(key) for key in
-                                                            ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed'))
+                                                            ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed', 'optional_not_run'))
                 item.setForeground(QColor('#9badbe' if neutral else colors.get(result.state, '#9badbe')))
-            done += result.state not in ('not_tested', 'running', 'needs_action', 'unavailable')
-            failed += result.state in ('failed', 'manual_failed')
-        total = sum(test.method != 'unavailable' for test in self.session.tests)
+        counts = self.session.totals(optional=show_optional)
+        done = counts['done']
+        failed = counts['failed'] + counts['manual_failed']
+        total = sum(test.method != 'unavailable' and test.optional == show_optional for test in self.session.tests)
         self.progress.setMaximum(total)
         self.progress.setValue(done)
         self.port_box.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
@@ -763,7 +782,6 @@ class Window(QMainWindow):
         if self.session.tester:
             dut = self.session.dut
             self.connection_label.setText(TESTER_LABEL + ' · HEX '+str(self.session.tester.get('version', '—'))+'  ·  ' + ('Плата: '+PROFILES[self.session.profile]+' · HEX '+str(dut.get('version','—'))+' · UID '+str(dut['uid']) if dut else self.dut_notice or dut_problem(None, self.session.profile)))
-        counts = self.session.totals()
         self.footer.setText(f'Завершено: {done}/{total} · Проверено: {counts["passed"]} · Оператор: {counts["manual_passed"]} · Ошибок: {failed} · Нет условий: {counts["blocked"]} · Пропущено: {counts["skipped"]} · Недоступно: {counts["unavailable"]} · {VERSION}')
         if self.cycle.current:
             self.run_label.setText(('Нужно действие: ' if self.cycle.waiting_manual else 'Проверяется: ') + self.session.by_id[self.cycle.current].title)
@@ -784,20 +802,20 @@ class Window(QMainWindow):
             body, fresh = self.session.readings('adc.' + key)
             value = (body or {}).get('adc_voltage_v')
             raw = (body or {}).get('adc_raw_count')
-            valid = fresh and finite_between(value, 0, 3.3)
-            if not body:
-                main, detail = '— В', 'Нет данных'
-            elif not fresh:
-                main, detail = '— В', 'Данные не обновляются'
-            elif not valid:
-                main, detail = 'Вне диапазона', f'Вход ADC: {value!s} В'
+            state = adc_state(body, fresh)
+            if state != 'fresh':
+                main, detail = '— В', ADC_STATUS[state]
+                if finite_between(value, 0, 3.3):
+                    detail += f' · последнее {value:.4f} В'
+                elif state == 'invalid':
+                    detail += f' · вход ADC {value!s} В'
             elif key == 'voltage' and self.session.profile == 'v2':
                 main, detail = f'{value*21:.2f} В', f'Вход ADC: {value:.4f} В · делитель 21:1'
             else:
                 names = {'current': 'Нет калибровки тока', 'pressure': 'Нет профиля датчика',
                          'rssi': 'Нет калибровки RSSI', 'voltage': 'Нет подтверждённого делителя'}
                 main, detail = names[key], f'Вход ADC: {value:.4f} В'
-            if fresh and finite_between(raw, 0, 65535):
+            if finite_between(raw, 0, 65535):
                 detail += f' · код {raw:.1f}'
             label.setText(main)
             self.adc_raw_labels[key].setText(detail)
@@ -895,9 +913,11 @@ class Window(QMainWindow):
         if not hasattr(self, 'table'):
             return
         key = self.result_filter.currentData()
+        show_optional = self.optional_button.isChecked()
         for row, test in enumerate(self.session.tests):
             state = self.session.results[test.id].state
-            visible = key == 'all' or (key == 'problems' and state in ('failed','manual_failed','blocked','cancelled')) or (key == 'actions' and state in ('needs_action','running')) or self.cycle.current == test.id
+            matches = key == 'all' or (key == 'problems' and state in ('failed','manual_failed','blocked','cancelled')) or (key == 'actions' and state in ('needs_action','running'))
+            visible = test.optional == show_optional and (matches or self.cycle.current == test.id)
             self.table.setRowHidden(row, not visible)
 
     def update_instructions(self):
@@ -912,6 +932,7 @@ class Window(QMainWindow):
                  'Тестер: ' + (tester_problem(self.session.tester) or 'совместим, UID ' + self.session.tester['uid']),
                  'Плата: ' + (self.dut_notice or dut_problem(self.session.dut, profile) or 'совместима, UID ' + self.session.dut['uid']),
                  '4. ЗАПУСК: дождитесь «Готово», выберите полный прогон или отдельную строку на вкладке «Проверки».',
+                 'Необязательные проверки доступны в одноимённом разделе для отдельного запуска.',
                  'Кнопка запуска не активирует выходы, пока не подтверждены необходимые устройства и версии.', '',
                  'ПОДКЛЮЧЕНИЕ · '+PROFILES[profile]+' к тестеру на Mini 1.2', '',
                  'Тестер → ПК по USB. Полётник питается от внешнего источника. GND общий. Плюсовые выходы двух плат не соединять.',
@@ -941,8 +962,6 @@ class Window(QMainWindow):
                   'Камера CVBS → CAM/2, VTX/2 → монитор. Сигнальная земля — контакт 3.',
                   'GPS1: safety — контакты 6 (сигнал), 7 (LED), 8 (3V3), 10 (GND). Зуммер — контакт 9. К тестеру эти аксессуары не подключать.',
                   'POWER: контакт 6 +5 В, 1–2 GND. Контакт 5 на Mini 1.1 +5 В, на Mini 1.2 и Mini 1.2 Vib отдельная линия +12 В.',
-                  'При измерении тока нагрева USB проверяемой платы отключён.',
-                  'SWD: 1 VREF, 2 SWCLK, 3 SWDIO, 4 GND. USB/SWD проверяются отдельным прибором/кабелем.',
                   '', 'ЗАПУСК: выбрать ревизию и COM тестера → «Подключить» → дождаться «Готово» → «Начать проверку». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
                   'Режимы SBUS и DShot в этом выпуске недоступны. Автоматической прошивки плат нет.']
         if profile == 'v2':

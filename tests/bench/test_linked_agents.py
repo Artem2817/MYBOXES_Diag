@@ -11,9 +11,10 @@ from mybox_bench.session import Session, Cycle
 
 
 class Bench:
-    def __init__(self, tester, dut, profile='v2'):
+    def __init__(self, tester, dut, profile='v2', *, bounded_dut=False):
         self.profile=profile
-        self.children=[subprocess.Popen([str(p),'serve'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1) for p in (tester,dut)]
+        agents = ((tester, 'serve'), (dut, 'serve_bounded' if bounded_dut else 'serve'))
+        self.children=[subprocess.Popen([str(p),mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1) for p,mode in agents]
         self.now=1000
         self.request=100
         self.frames=[]
@@ -110,6 +111,55 @@ def test_uart_roundtrip_handoff_and_manual_observation(tester_binary,dut_binary)
         assert result['state']=='needs_action'
         bench.tick()
         bench.pc('manual',test='osd.video',answer='pass')
+    finally:
+        bench.close()
+
+
+@pytest.mark.parametrize('limited', [False, True])
+def test_all_adc_channels_after_both_handoffs_and_stop(tester_binary, dut_binary, limited):
+    channels = {f'adc.{name}' for name in ('voltage', 'current', 'pressure', 'rssi')}
+    bench = Bench(tester_binary, dut_binary, bounded_dut=True)
+
+    def sample_window(label):
+        bench.frames.clear()
+        for _ in range(34):
+            bench.tick()
+        samples = {}
+        for frame in bench.frames:
+            if frame.kind == 4 and frame.body.get('sensor') in channels:
+                body = frame.body
+                assert body['fresh'] is True
+                samples.setdefault(body['sensor'], set()).add(body['sample_ms'])
+        assert samples.keys() == channels and all(len(times) >= 2 for times in samples.values()), (label, samples)
+
+    try:
+        bench.pc('discover', profile='v2')
+        sample_window('before handoff')
+        if limited:
+            for port in (1, 5):
+                bench.route(1, bench.command(1, f'txlimit {port} 1024'))
+        for reserve, target, previous, following in (('j13', 'j14', 5, 1), ('j14', 'j13', 1, 5)):
+            for direction in ('tx', 'rx'):
+                assert bench.run(f'uart.{reserve}.{direction}')['state'] == 'passed'
+            assert bench.run(f'uart.{target}.rx')['state'] == 'passed'
+            assert any(f.body.get('event') == 'control_handoff' and f.body.get('from') == previous
+                       and f.body.get('to') == following for f in bench.frames)
+            sample_window(f'{previous}→{following}')
+        if limited:
+            bench.route(1, bench.command(1, 'txlimit 5 140'))
+        pending = bench.pc('run', test='uart.j7.rx', profile='v2')
+        stop = bench.pc('stop')
+        assert bench.result(pending)['state'] == 'cancelled'
+        for _ in range(22):
+            bench.tick()
+        assert any(f.kind == 2 and f.body.get('id') == stop and f.body.get('ok') is True for f in bench.frames)
+        if limited:
+            bench.route(1, bench.command(1, 'txlimit 5 1024'))
+        assert bench.run('uart.j7.rx')['state'] == 'passed'
+        sample_window('after STOP and repeat')
+        if limited:
+            assert any(f.kind == 4 and f.body.get('sensor') == 'adc.rssi' and f.body.get('telemetry_tx_missed', 0) > 0
+                       for f in bench.frames)
     finally:
         bench.close()
 
@@ -261,7 +311,7 @@ def test_pc_cycle_accepts_manual_only_after_actual_tester_ack(tester_binary,dut_
             cycle.handle(frame)
     try:
         bench.pc('info'); drain()
-        ids=['tester.usb','dut.identity','uart.j13.tx','uart.j13.rx','uart.j14.tx','uart.j14.rx','osd.video']
+        ids=['dut.identity','uart.j13.tx','uart.j13.rx','uart.j14.tx','uart.j14.rx','osd.video']
         cycle.start(ids); drain()
         for _ in range(200):
             if cycle.waiting_manual: break
