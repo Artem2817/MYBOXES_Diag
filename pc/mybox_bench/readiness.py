@@ -1,5 +1,6 @@
 """Compatibility checks before any physical test is started."""
 from .catalog import PROFILES
+from .labels import service_ports
 
 TESTER_VERSION = '0.3.5'
 DUT_VERSION = '0.3.4'
@@ -18,7 +19,7 @@ def tester_problem(info):
 
 def dut_problem(info, profile):
     if not info:
-        return 'Плата не найдена. Проверьте питание, общий GND и TX↔RX служебных J14/J13.'
+        return f'Плата не найдена. Проверьте питание, общий GND и TX↔RX служебных портов {service_ports(profile)}.'
     if info.get('role') != 'dut' or info.get('profile') != profile:
         actual = PROFILES.get(info.get('profile'), str(info.get('profile', 'не указана')))
         return f'Выбрана {PROFILES[profile]}, обнаружена {actual}. Выберите ревизию, соответствующую DUT HEX.'

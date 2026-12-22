@@ -8,24 +8,28 @@ UART: TX/RX и RTS/CTS перекрещиваются внутри кабеля.
 
 ## Проверяемая V2 и V2 Vib
 
-У этих ревизий одинаковые внешние сигнальные соединения. На Vib J19 занят настоящим сенсорным модулем.
+У этих ревизий одинаковые внешние сигнальные соединения основной платы. На Vib J19 занят сенсорным модулем.
+
+Подписи в первом столбце относятся к PCB Mini rev1.2 на коммите `cbc62c2a53b8e8c3570b72843d051dba957c19fe` ветки `MINI` и её шелкографии. `SERIAL1/2/5` обозначают логические порты профиля диагностики. Если надписи экземпляра расходятся с этой таблицей, сверяйте положение и сигналы по его ревизии PCB.
+
+GPS1 / Ser5 — длинное 10-контактное гнездо с TX1/RX1. Telem3 / Ser3 — отдельное 4-контактное гнездо AUX с TX3/RX3. В руководстве Mini rev1.2 стр. 2 и 3 используют «SERIAL5» для обоих гнёзд. Стр. 4 сообщает, что I²C4 у GPS2 в этой ревизии не работает. Неуспешная проверка обмена на экземпляре не устанавливает неисправность детали.
 
 | Узел | Проверяемая плата | V2 тестер или прибор | Проверка |
 |---|---|---|---|
-| TELEM1 | J13/2 TX · PD5 | J13/3 RX · PD6 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
-| TELEM1 | J13/3 RX · PD6 | J13/2 TX · PD5 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
-| TELEM1 | J13/5 RTS · PD4 | J13/4 CTS · PD3 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
-| TELEM1 | J13/4 CTS · PD3 | J13/5 RTS · PD4 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
-| TELEM2 | J7/2 TX · PE8 | J7/3 RX · PE7 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
-| TELEM2 | J7/3 RX · PE7 | J7/2 TX · PE8 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
-| TELEM2 | J7/5 RTS · PE9 | J7/4 CTS · PE10 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
-| TELEM2 | J7/4 CTS · PE10 | J7/5 RTS · PE9 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
-| GPS1 | J4/2 TX · PA9 | J4/3 RX · PA10 | USART1 SERIAL3 ↔ USART1 SERIAL3 |
-| GPS1 | J4/3 RX · PA10 | J4/2 TX · PA9 | USART1 SERIAL3 ↔ USART1 SERIAL3 |
-| GPS2 | J11/2 TX · PE1 | J11/3 RX · PE0 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
-| GPS2 | J11/3 RX · PE0 | J11/2 TX · PE1 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
-| AUX | J14/2 TX · PD8 | J14/3 RX · PD9 | USART3 SERIAL5 ↔ USART3 SERIAL5 |
-| AUX | J14/3 RX · PD9 | J14/2 TX · PD8 | USART3 SERIAL5 ↔ USART3 SERIAL5 |
+| Telem2 / Ser2, на обратной стороне у торца | J13/2 TX · PD5 | J13/3 RX · PD6 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
+| Telem2 / Ser2 | J13/3 RX · PD6 | J13/2 TX · PD5 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
+| Telem2 / Ser2 | J13/5 RTS · PD4 | J13/4 CTS · PD3 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
+| Telem2 / Ser2 | J13/4 CTS · PD3 | J13/5 RTS · PD4 | USART2 SERIAL1 ↔ USART2 SERIAL1 |
+| Telem1 / Ser1, боковое гнездо на обратной стороне | J7/2 TX · PE8 | J7/3 RX · PE7 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
+| Telem1 / Ser1 | J7/3 RX · PE7 | J7/2 TX · PE8 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
+| Telem1 / Ser1 | J7/5 RTS · PE9 | J7/4 CTS · PE10 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
+| Telem1 / Ser1 | J7/4 CTS · PE10 | J7/5 RTS · PE9 | UART7 SERIAL2 ↔ UART7 SERIAL2 |
+| GPS1 / Ser5 — последовательный порт | J4/2 TX · PA9 | J4/3 RX · PA10 | USART1 SERIAL3 ↔ USART1 SERIAL3 |
+| GPS1 / Ser5 — последовательный порт | J4/3 RX · PA10 | J4/2 TX · PA9 | USART1 SERIAL3 ↔ USART1 SERIAL3 |
+| GPS2 / Ser4 — последовательный порт | J11/2 TX · PE1 | J11/3 RX · PE0 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
+| GPS2 / Ser4 — последовательный порт | J11/3 RX · PE0 | J11/2 TX · PE1 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
+| Telem3 / Ser3 — AUX, отдельное 4-контактное гнездо | J14/2 TX · PD8 | J14/3 RX · PD9 | USART3 SERIAL5 ↔ USART3 SERIAL5 |
+| Telem3 / Ser3 — AUX | J14/3 RX · PD9 | J14/2 TX · PD8 | USART3 SERIAL5 ↔ USART3 SERIAL5 |
 | PWM1 | J10/14 · PB14 | J10/14 · PB14 | GPIO IRQ по одному каналу |
 | PWM2 | J10/13 · PB15 | J10/13 · PB15 | GPIO IRQ по одному каналу |
 | PWM3 | J10/12 · PD13 | J10/12 · PD13 | GPIO IRQ по одному каналу |
@@ -39,17 +43,17 @@ UART: TX/RX и RTS/CTS перекрещиваются внутри кабеля.
 | PWM11 | J10/4 · PA0 | J10/4 · PA0 | GPIO IRQ по одному каналу |
 | PWM12 | J10/3 · PE6 | J10/3 · PE6 | GPIO IRQ по одному каналу |
 | PWM13 | J10/2 · PE5 | J10/2 · PE5 | GPIO IRQ по одному каналу |
-| RCIN | J10/1 · PB3 | J10/1 · PB3 | Тестер генерирует, DUT принимает |
+| RCIN — вход приёмника на краю гребёнки PWM | J10/1 · PB3 | J10/1 · PB3 | Тестер → полётник |
 | CAN1 | J16/2 CANH | J16/2 CANH | Только указанная CAN, согласование по концам |
 | CAN1 | J16/3 CANL | J16/3 CANL | Только указанная CAN, согласование по концам |
-| CAN2 | J17/2 CANH | J17/2 CANH | Только указанная CAN, согласование по концам |
+| CAN2 — рядом с USB-C на обратной стороне | J17/2 CANH | J17/2 CANH | Только указанная CAN, согласование по концам |
 | CAN2 | J17/3 CANL | J17/3 CANL | Только указанная CAN, согласование по концам |
-| J4 | J4/4 SCL | J4/4 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J4 | J4/5 SDA | J4/5 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J5 | J5/2 SCL | J5/2 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J5 | J5/3 SDA | J5/3 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J11 | J11/4 SCL | J11/4 SCL | I2C4 master ↔ I2C4 slave; одна ветвь |
-| J11 | J11/5 SDA | J11/5 SDA | I2C4 master ↔ I2C4 slave; одна ветвь |
+| GPS1 — шина I²C | J4/4 SCL | J4/4 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
+| GPS1 — шина I²C | J4/5 SDA | J4/5 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
+| I²C2 — отдельное гнездо | J5/2 SCL | J5/2 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
+| I²C2 — отдельное гнездо | J5/3 SDA | J5/3 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
+| GPS2 — шина I²C | J11/4 SCL | J11/4 SCL | I2C4 master ↔ I2C4 slave; одна ветвь |
+| GPS2 — шина I²C | J11/5 SDA | J11/5 SDA | I2C4 master ↔ I2C4 slave; одна ветвь |
 | voltage | J1/3 · PC0 | Внешний источник → вход DUT | Показ напряжения, без автоматического PASS |
 | current | J1/4 · PC1 | Внешний источник → вход DUT | Показ напряжения, без автоматического PASS |
 | pressure | J12/2 · PC4 | Внешний источник → вход DUT | Показ напряжения, без автоматического PASS |
@@ -66,20 +70,20 @@ UART: TX/RX и RTS/CTS перекрещиваются внутри кабеля.
 
 | Узел | Проверяемая плата | V2 тестер или прибор | Проверка |
 |---|---|---|---|
-| TELEM1 | J13/2 TX · PD5 | J13/3 RX · PD6 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
-| TELEM1 | J13/3 RX · PD6 | J13/2 TX · PD5 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
-| TELEM1 | J13/5 RTS · PD4 | J13/4 CTS · PD3 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
-| TELEM1 | J13/4 CTS · PD3 | J13/5 RTS · PD4 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
-| TELEM2 | J7/2 TX · PE8 | J7/3 RX · PE7 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
-| TELEM2 | J7/3 RX · PE7 | J7/2 TX · PE8 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
-| TELEM2 | J7/5 RTS · PE9 | J7/4 CTS · PE10 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
-| TELEM2 | J7/4 CTS · PE10 | J7/5 RTS · PE9 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
-| GPS1 | J4/2 TX · PB9 | J4/3 RX · PA10 | UART4 SERIAL3 ↔ USART1 SERIAL3 |
-| GPS1 | J4/3 RX · PB8 | J4/2 TX · PA9 | UART4 SERIAL3 ↔ USART1 SERIAL3 |
-| GPS2 | J11/2 TX · PE1 | J11/3 RX · PE0 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
-| GPS2 | J11/3 RX · PE0 | J11/2 TX · PE1 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
-| AUX | J14/2 TX · PA9 | J14/3 RX · PD9 | USART1 SERIAL5 ↔ USART3 SERIAL5 |
-| AUX | J14/3 RX · PA10 | J14/2 TX · PD8 | USART1 SERIAL5 ↔ USART3 SERIAL5 |
+| Телеметрия 1 | J13/2 TX · PD5 | J13/3 RX · PD6 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
+| Телеметрия 1 | J13/3 RX · PD6 | J13/2 TX · PD5 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
+| Телеметрия 1 | J13/5 RTS · PD4 | J13/4 CTS · PD3 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
+| Телеметрия 1 | J13/4 CTS · PD3 | J13/5 RTS · PD4 | USART2 SERIAL2 ↔ USART2 SERIAL1 |
+| Телеметрия 2 | J7/2 TX · PE8 | J7/3 RX · PE7 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
+| Телеметрия 2 | J7/3 RX · PE7 | J7/2 TX · PE8 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
+| Телеметрия 2 | J7/5 RTS · PE9 | J7/4 CTS · PE10 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
+| Телеметрия 2 | J7/4 CTS · PE10 | J7/5 RTS · PE9 | UART7 SERIAL1 ↔ UART7 SERIAL2 |
+| GPS1 — последовательный порт | J4/2 TX · PB9 | J4/3 RX · PA10 | UART4 SERIAL3 ↔ USART1 SERIAL3 |
+| GPS1 — последовательный порт | J4/3 RX · PB8 | J4/2 TX · PA9 | UART4 SERIAL3 ↔ USART1 SERIAL3 |
+| GPS2 — последовательный порт | J11/2 TX · PE1 | J11/3 RX · PE0 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
+| GPS2 — последовательный порт | J11/3 RX · PE0 | J11/2 TX · PE1 | UART8 SERIAL4 ↔ UART8 SERIAL4 |
+| Дополнительный последовательный порт (AUX) | J14/2 TX · PA9 | J14/3 RX · PD9 | USART1 SERIAL5 ↔ USART3 SERIAL5 |
+| Дополнительный последовательный порт (AUX) | J14/3 RX · PA10 | J14/2 TX · PD8 | USART1 SERIAL5 ↔ USART3 SERIAL5 |
 | PWM1 | J10/15 · PB4 | J10/14 · PB14 | GPIO IRQ по одному каналу |
 | PWM2 | J10/14 · PB5 | J10/13 · PB15 | GPIO IRQ по одному каналу |
 | PWM3 | J10/13 · PC7 | J10/12 · PD13 | GPIO IRQ по одному каналу |
@@ -94,17 +98,17 @@ UART: TX/RX и RTS/CTS перекрещиваются внутри кабеля.
 | PWM12 | J10/4 · PA0 | J10/3 · PE6 | GPIO IRQ по одному каналу |
 | PWM13 | J10/3 · PA1 | J10/2 · PE5 | GPIO IRQ по одному каналу |
 | PWM14 | J10/2 · PA2 | — | Вручную осциллографом |
-| RCIN | J10/1 · PA3 | J10/1 · PB3 | Тестер генерирует, DUT принимает |
+| RCIN — вход приёмника на краю гребёнки PWM | J10/1 · PA3 | J10/1 · PB3 | Тестер генерирует, DUT принимает |
 | CAN1 | J16/2 CANH | J16/2 CANH | Только указанная CAN, согласование по концам |
 | CAN1 | J16/3 CANL | J16/3 CANL | Только указанная CAN, согласование по концам |
 | CAN2 | J17/2 CANH | J17/2 CANH | Только указанная CAN, согласование по концам |
 | CAN2 | J17/3 CANL | J17/3 CANL | Только указанная CAN, согласование по концам |
-| J4 | J4/4 SCL | J4/4 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J4 | J4/5 SDA | J4/5 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J5 | J5/2 SCL | J5/2 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J5 | J5/3 SDA | J5/3 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
-| J11 | J11/4 SCL | J11/4 SCL | I2C2 master ↔ I2C4 slave; одна ветвь |
-| J11 | J11/5 SDA | J11/5 SDA | I2C2 master ↔ I2C4 slave; одна ветвь |
+| GPS1 — шина I²C | J4/4 SCL | J4/4 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
+| GPS1 — шина I²C | J4/5 SDA | J4/5 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
+| I²C2 — отдельное гнездо | J5/2 SCL | J5/2 SCL | I2C2 master ↔ I2C2 slave; одна ветвь |
+| I²C2 — отдельное гнездо | J5/3 SDA | J5/3 SDA | I2C2 master ↔ I2C2 slave; одна ветвь |
+| GPS2 — шина I²C | J11/4 SCL | J11/4 SCL | I2C2 master ↔ I2C4 slave; одна ветвь |
+| GPS2 — шина I²C | J11/5 SDA | J11/5 SDA | I2C2 master ↔ I2C4 slave; одна ветвь |
 | voltage | J1/3 · PC0 | Внешний источник → вход DUT | Показ напряжения, без автоматического PASS |
 | current | J1/4 · PC1 | Внешний источник → вход DUT | Показ напряжения, без автоматического PASS |
 | pressure | J12/2 · PC4 | Внешний источник → вход DUT | Показ напряжения, без автоматического PASS |

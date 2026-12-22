@@ -1,6 +1,8 @@
 """Explicit coverage: unavailable and manual steps remain visible."""
 from dataclasses import dataclass
 
+from .labels import can_label, direction_label, i2c_label, uart_label
+
 PROFILES = {'v1': 'MYBOX V1', 'v2': 'MYBOX V2', 'v2_vib': 'MYBOX V2 Vib'}
 
 
@@ -20,33 +22,35 @@ def tests_for(profile):
         raise ValueError('Unknown profile')
     tests = [Test('tester.usb', 'Связь ПК с тестером', 'Стенд', needs_dut=False),
              Test('dut.identity', 'Идентификация проверяемой платы', 'Стенд')]
-    for port, title in [('j13', 'TELEM1'), ('j7', 'TELEM2'), ('j4', 'GPS1'), ('j11', 'GPS2'), ('j14', 'AUX')]:
-        tests += [Test(f'uart.{port}.tx', f'{title} {port.upper()}: тестер → плата', 'UART'),
-                  Test(f'uart.{port}.rx', f'{title} {port.upper()}: плата → тестер', 'UART')]
+    for port in ('j13', 'j7', 'j4', 'j11', 'j14'):
+        title = uart_label(port, profile)
+        tests += [Test(f'uart.{port}.tx', f'{title}: {direction_label("tester_to_dut")}', 'UART'),
+                  Test(f'uart.{port}.rx', f'{title}: {direction_label("dut_to_tester")}', 'UART')]
         if port in ('j13', 'j7'):
-            tests.append(Test(f'uart.{port}.flow', f'{title} {port.upper()}: RTS/CTS', 'UART'))
-    tests += [Test(f'can.{n}', f'CAN{n}: двусторонний обмен', 'CAN') for n in (1, 2)]
+            tests.append(Test(f'uart.{port}.flow', f'{title}: RTS/CTS', 'UART'))
+    tests += [Test(f'can.{n}', f'{can_label(n, profile)}: двусторонний обмен', 'CAN') for n in (1, 2)]
     tests += [Test(f'pwm.{n}', f'PWM{n}: импульсы и период', 'Выходы') for n in range(1, 14)]
     if profile == 'v1':
         tests.append(Test('pwm.14.manual', 'PWM14: внешнее измерение', 'Выходы', 'manual',
-                          prompt='Измерьте PWM14 J10/2 осциллографом и подтвердите результат.'))
+                          prompt='Измерьте выход PWM14 на гребёнке PWM полётника осциллографом и подтвердите результат.'))
     tests += [Test('rcin.ppm', 'RCIN: известные каналы PPM', 'RCIN'),
               Test('rcin.sbus', 'RCIN: кадры SBUS', 'RCIN', 'unavailable', prompt='SBUS пока не реализован; в этот прогон не входит.'),
               Test('rcin.loss', 'RCIN: потеря сигнала', 'RCIN')]
     for port in ('j5', 'j4', 'j11'):
-        tests.append(Test(f'i2c.{port}', f'I²C: разъём {port.upper()}', 'I²C', 'prepare',
-                          prompt=f'Подключите только пару SCL/SDA разъёма {port.upper()}. Остальные внешние пары I²C отключите. UART и GND можно оставить.'))
+        title = i2c_label(port)
+        tests.append(Test(f'i2c.{port}', title, 'I²C', 'prepare',
+                          prompt=f'{title}. Подключите только эту пару SCL/SDA. Остальные внешние пары I²C отключите. UART и GND можно оставить.'))
     for n in range(2 if profile == 'v2_vib' else 1):
         for kind, title in [('identity', 'ID и конфигурация'), ('stream', 'новые измерения'), ('selftest', 'встроенный self-test')]:
             tests.append(Test(f'imu.{n}.{kind}', f'IMU{n}: {title}', 'Датчики'))
         for kind, title in [('identity', 'ID и коэффициенты'), ('stream', 'новые измерения')]:
             tests.append(Test(f'baro.{n}.{kind}', f'Барометр {n}: {title}', 'Датчики'))
-    tests += [Test('sd.rw', 'SD: запись, чтение и сравнение', 'Память', timeout_s=20),
+    tests += [Test('sd.rw', 'microSD: запись, чтение и сравнение', 'Память', timeout_s=20),
               Test('flash.read', 'Flash: контроль содержимого', 'Память'),
               Test('ram.scratch', 'RAM: выделенный тестовый участок', 'Память'),
               Test('osd.register', 'OSD: обмен и регистры', 'OSD'),
               Test('osd.video', 'OSD: живое видео и рисунок', 'OSD', 'manual',
-                   prompt='Камера → J3, экран → J2 проверяемой платы. Проверьте живое видео и изменяющийся рисунок MYBOX.')]
+                   prompt='Камера → CAM, VTX → экран. Проверьте живое видео и изменяющийся рисунок MYBOX.')]
     if profile != 'v1':
         tests += [Test('heater.warmup', 'Подогрев: прогрев и регулирование', 'Подогрев', timeout_s=240),
                   Test('heater.current', 'Подогрев: изменение тока', 'Подогрев', 'manual',

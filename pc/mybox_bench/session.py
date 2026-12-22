@@ -10,6 +10,7 @@ import uuid
 from . import VERSION
 from .catalog import tests_for
 from .diagnosis import explain, recovery_text
+from .labels import direction_label
 
 TERMINAL = {'passed', 'failed', 'blocked', 'not_tested', 'skipped', 'manual_passed', 'manual_failed', 'unavailable', 'cancelled'}
 LABELS = {'not_tested': 'Не проверено', 'running': 'Проверяется', 'passed': 'Проверено',
@@ -142,12 +143,16 @@ class Session:
         dest.mkdir(parents=True, exist_ok=True)
         report = self.report()
         (dest / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')
+        (dest / 'report.html').write_text(self.html_report(), encoding='utf-8')
+        return dest
+
+    def html_report(self):
         rows = []
         for test in self.tests:
             r = self.results[test.id]
             rows.append('<tr>' + ''.join('<td>' + escape(str(x)) + '</td>' for x in
                         (test.title, LABELS[r.state], r.code or '—', recovery_text(test, r, self.profile), r.expected, r.actual, r.origin,
-                         r.stage, r.direction, json.dumps(r.evidence, ensure_ascii=False))) + '</tr>')
+                         r.stage, direction_label(r.direction), json.dumps(r.evidence, ensure_ascii=False))) + '</tr>')
         title = 'MYBOX DIAG · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
         html = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>' + escape(title) + '</title>'
         html += '<style>body{font:15px system-ui;margin:32px;color:#17202b}table{border-collapse:collapse;width:100%}td,th{border:1px solid #cbd5df;padding:9px;text-align:left;white-space:pre-wrap}th{background:#e9eef4}</style>'
@@ -156,8 +161,7 @@ class Session:
         html += '<p>Проверено: %s; подтверждено оператором: %s; ошибок: %s; нет условий: %s; пропущено: %s; недоступно: %s.</p>' % (counts['passed'], counts['manual_passed'], counts['failed']+counts['manual_failed'], counts['blocked'], counts['skipped'], counts['unavailable'])
         html += '<p>Сеанс: ' + escape(self.session_id) + '</p><table><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Подробности</th><th>Ожидалось</th><th>Получено</th><th>Источник</th><th>Этап</th><th>Направление</th><th>Измерения</th></tr>'
         html += ''.join(rows) + '</table></html>'
-        (dest / 'report.html').write_text(html, encoding='utf-8')
-        return dest
+        return html
 
 
 class Cycle:

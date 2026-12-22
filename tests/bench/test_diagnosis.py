@@ -23,13 +23,13 @@ def test_published_firmware_pair_is_compatible_for_every_profile(profile):
 def test_pwm_failure_uses_the_actual_dut_and_tester_pins(profile,pin):
     test=next(t for t in catalog(profile) if t.id=='pwm.1')
     text=recovery_text(test,Result(state='failed',code=2301),profile)
-    assert f'платы J10/{pin}' in text and 'J10/14 тестера' in text
+    assert f'J10/{pin} полётника → J10/14 тестера' in text
 
 
 def test_unknown_error_and_missing_measurements_are_not_invented():
     test=next(t for t in catalog('v2') if t.id=='can.2')
     info=explain(test,Result(state='failed',code=8765,detail='<raw>'),'v2')
-    assert info['node']=='CAN2 · J17'
+    assert info['node']=='CAN2 — рядом с USB-C'
     assert 'Неизвестный код 8765' in info['summary']
     assert info['observed']=='<raw>' and info['limitation']
 
@@ -37,7 +37,7 @@ def test_unknown_error_and_missing_measurements_are_not_invented():
 def test_manual_failure_has_an_explanation_without_a_numeric_device_error():
     test=next(t for t in catalog('v2') if t.id=='osd.video')
     info=explain(test,Result(state='manual_failed',code=0),'v2')
-    assert 'Оператор' in info['summary'] and any('J3/2' in x for x in info['checks'])
+    assert 'Оператор' in info['summary'] and any('Камера → CAM' in x for x in info['checks'])
 
 
 def test_control_timeout_is_not_reported_as_proven_can_defect():
@@ -45,3 +45,25 @@ def test_control_timeout_is_not_reported_as_proven_can_defect():
     info=explain(test,Result(state='blocked',code=1006),'v2')
     assert 'служебную связь' in info['checks'][0]
     assert 'само по себе не определяет' in info['limitation']
+
+
+def test_handoff_refusal_does_not_relabel_actual_link_loss():
+    test = next(t for t in catalog('v2') if t.id == 'uart.j13.tx')
+    observed = 'Сначала проверьте оба направления другого служебного UART'
+    refused = Result(state='blocked', code=1005, detail=observed, evidence={'port': 1, 'control_uart': 1})
+    info = explain(test, refused, 'v2')
+    assert info['summary'] == 'Перенос служебной связи заблокирован'
+    assert 'Telem3 / Ser3 · AUX в обе стороны' in info['checks'][0]
+    assert info['observed'] == observed
+
+    lost = Result(state='cancelled', code=1005, stage='control_link')
+    assert 'Потер' in explain(test, lost, 'v2')['summary']
+
+
+def test_gps2_i2c_failure_keeps_observation_and_manufacturer_note():
+    test = next(t for t in catalog('v2') if t.id == 'i2c.j11')
+    result = Result(state='failed', code=2201, detail='Обмен не подтверждён')
+    info = explain(test, result, 'v2')
+    assert info['node'] == 'GPS2 — шина I²C'
+    assert 'I²C4 в этой ревизии не работает' in info['checks'][0]
+    assert info['observed'] == result.detail

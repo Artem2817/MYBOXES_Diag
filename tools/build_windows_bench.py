@@ -29,6 +29,7 @@ def main():
     subprocess.run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--windowed',
                     '--name', name, '--distpath', str(output), '--workpath', str(work/'work'), '--specpath', str(work),
                     '--paths', str(ROOT/'pc'), '--add-data', str(ROOT/'config/bench')+';config/bench',
+                    '--add-data', str(ROOT/'pc/mybox_bench/board_assets')+';mybox_bench/board_assets',
                     str(ROOT/'pc/run.py')], cwd=ROOT, check=True)
     executable = output/(name+'.exe')
     native = ROOT/f'examples/exe-{VERSION}'

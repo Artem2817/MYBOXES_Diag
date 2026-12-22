@@ -14,8 +14,10 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLa
     QVBoxLayout, QWidget, QHeaderView, QProgressBar)
 
 from . import VERSION
+from .board_view import BoardView
 from .catalog import PROFILES
-from .diagnosis import error_catalog, explain, recovery_text
+from .diagnosis import error_catalog, explain, handoff_block, recovery_text
+from .labels import RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
 from .readiness import TESTER_VERSION, DUT_VERSION, tester_problem, dut_problem, start_problem
 from .session import Cycle, LABELS, Session
 from .transport import Transport, ports
@@ -230,6 +232,7 @@ class Window(QMainWindow):
         self.table.setColumnWidth(2, 65)
         self.table.itemSelectionChanged.connect(self.select_test)
         self.table.itemSelectionChanged.connect(self.update_readiness)
+        self.table.cellClicked.connect(self.open_check_on_board)
         split.addWidget(self.table)
         self.detail = QPlainTextEdit()
         self.detail.setReadOnly(True)
@@ -240,6 +243,9 @@ class Window(QMainWindow):
         detail_layout.setContentsMargins(0, 0, 0, 0)
         detail_layout.addWidget(self.detail, 1)
         detail_layout.addWidget(self.repeat_button)
+        self.board_button = QPushButton('Показать на схеме')
+        self.board_button.clicked.connect(self.open_check_on_board)
+        detail_layout.addWidget(self.board_button)
         split.addWidget(detail_page)
         split.setSizes([880, 360])
         tests_layout.addWidget(split, 1)
@@ -268,6 +274,10 @@ class Window(QMainWindow):
         # Operator instructions must remain visible on every tab, including live sensors.
         layout.addWidget(self.action_panel)
         self.tabs.addTab(tests_page, 'Проверки')
+        self.board_view = BoardView()
+        self.board_view.setObjectName('boardView')
+        self.board_view.test_selected.connect(self.select_board_test)
+        self.tabs.addTab(self.board_view, 'Схема')
         data_page = QWidget()
         data_layout = QVBoxLayout(data_page)
         adc_row = QHBoxLayout()
@@ -310,6 +320,22 @@ class Window(QMainWindow):
     def selected_id(self):
         row = self.table.currentRow()
         return self.session.tests[row].id if 0 <= row < len(self.session.tests) else None
+
+    def update_board(self):
+        self.board_view.update_state(self.session, self.cycle.current or '', self.selected_id() or '')
+
+    def open_check_on_board(self, row=None, column=0):
+        # A check name opens its location. Other cells keep the details and retry accessible.
+        if column == 0 and self.selected_id():
+            self.update_board()
+            self.tabs.setCurrentWidget(self.board_view)
+
+    def select_board_test(self, test_id):
+        if test_id in self.session.by_id:
+            row = list(self.session.by_id).index(test_id)
+            self.table.setRowHidden(row, False)
+            self.table.selectRow(row)
+            self.table.scrollToItem(self.table.item(row, 0))
 
     def mode_changed(self):
         if hasattr(self, 'tabs') and self.mode_box.currentData() == 'selected':
@@ -466,7 +492,7 @@ class Window(QMainWindow):
                 self.cycle.stop(reason, code=code, stage='control_link')
             self.session.dut = None
             self.session.telemetry.clear()
-            self.dut_notice = f'Код {code}: {reason}. Проверьте питание, общий GND и перекрёстные TX/RX J14/J13.'
+            self.dut_notice = f'Код {code}: {reason}. Проверьте питание, общий GND и TX↔RX ({service_ports(self.session.profile)}).'
             self.plot.points.clear()
             self.last_sensor_counts.clear()
         if frame.kind == 4 and body.get('source') == 'dut' and body.get('dut_uid') == (self.session.dut or {}).get('uid'):
@@ -542,14 +568,15 @@ class Window(QMainWindow):
 
     def select_test(self):
         row = self.table.currentRow()
+        if hasattr(self, 'board_view'):
+            self.update_board()
         if row < 0 or row >= len(self.session.tests):
             return
         test = self.session.tests[row]
         result = self.session.results[test.id]
-        code = self.errors.get(result.code, {})
         text = f'{LABELS[result.state]}\n\n' + recovery_text(test, result, self.session.profile)
         if result.code:
-            text += f"\n\nКод {result.code}: {code.get('message_ru', 'Неизвестный код устройства')}"
+            text += f'\n\nКод {result.code}'
         if result.expected is not None:
             text += '\n\nОжидалось: ' + str(result.expected)
         if result.actual is not None:
@@ -559,7 +586,7 @@ class Window(QMainWindow):
                                        'operator':'оператор','catalog':'перечень проверок',
                                        'operator_required':'ожидание оператора'}.get(result.origin,result.origin)
         if result.direction:
-            text += '\nНаправление: ' + {'tester_to_dut':'тестер → плата','dut_to_tester':'плата → тестер','bidirectional':'оба направления'}.get(result.direction,result.direction)
+            text += '\nНаправление: ' + direction_label(result.direction)
         if result.stage:
             stages = {'usb_roundtrip':'обмен ПК с тестером','identity':'идентификация','prepare':'подготовка','uart_receive':'приём UART','peer_result':'ответ платы',
                       'pwm_guard':'установление PWM','pwm_measure':'измерение PWM','can_echo':'ответ CAN','control_handoff':'переключение служебной связи',
@@ -575,11 +602,13 @@ class Window(QMainWindow):
             return
         self.table.setRowCount(len(self.session.tests))
         done = failed = 0
-        colors = {'passed': '#65dfc4', 'manual_passed': '#90c9ff', 'failed': '#ff969b',
-                  'manual_failed': '#ff969b', 'needs_action': '#f0ca75', 'running': '#f0ca75'}
+        colors = {'passed': '#65dfc4', 'manual_passed': '#65dfc4', 'failed': '#ff969b',
+                  'manual_failed': '#ff969b', 'needs_action': '#f0ca75', 'running': '#f0ca75',
+                  'blocked': '#f0ca75', 'cancelled': '#f0ca75', 'skipped': '#f0ca75'}
         for row, test in enumerate(self.session.tests):
             result = self.session.results[test.id]
-            for col, value in enumerate([test.title, LABELS[result.state], str(result.code) if result.code else '—', result.detail]):
+            detail = handoff_block(test, result, self.session.profile) or result.detail
+            for col, value in enumerate([test.title, LABELS[result.state], str(result.code) if result.code else '—', detail]):
                 item = self.table.item(row, col)
                 if item is None:
                     item = QTableWidgetItem()
@@ -619,7 +648,7 @@ class Window(QMainWindow):
             self.skip_button.setVisible(self.cycle.waiting_manual)
         if self.session.tester:
             dut = self.session.dut
-            self.connection_label.setText('Тестер V2: подключён, HEX '+str(self.session.tester.get('version', '—'))+'  ·  ' + ('Плата: '+PROFILES[self.session.profile]+' · HEX '+str(dut.get('version','—'))+' · UID '+str(dut['uid']) if dut else self.dut_notice or 'Плата не найдена. Проверьте питание, общий GND и TX/RX J14/J13; выбранную ревизию и DUT HEX.'))
+            self.connection_label.setText('Тестер V2: подключён, HEX '+str(self.session.tester.get('version', '—'))+'  ·  ' + ('Плата: '+PROFILES[self.session.profile]+' · HEX '+str(dut.get('version','—'))+' · UID '+str(dut['uid']) if dut else self.dut_notice or dut_problem(None, self.session.profile)))
         counts = self.session.totals()
         self.footer.setText(f'Завершено: {done}/{total} · Проверено: {counts["passed"]} · Оператор: {counts["manual_passed"]} · Ошибок: {failed} · Нет условий: {counts["blocked"]} · Пропущено: {counts["skipped"]} · Недоступно: {counts["unavailable"]} · {VERSION}')
         if self.cycle.current:
@@ -627,7 +656,7 @@ class Window(QMainWindow):
         elif done:
             self.run_label.setText('Проверка завершена. ' + ('Есть ошибки или невыполненные шаги — выберите строку для подробностей.' if failed or counts['blocked'] or counts['skipped'] or counts['cancelled'] else 'Результаты сохранены; недоступные режимы указаны отдельно.'))
         else:
-            self.run_label.setText('Проверьте готовность и нажмите «Начать проверку».' if self.session.dut else 'Подключите тестер по USB, подайте питание платы и проверьте кабели J14/J13.')
+            self.run_label.setText('Проверьте готовность и нажмите «Начать проверку».' if self.session.dut else 'Подключите тестер по USB, подайте питание полётника и проверьте служебные кабели.')
         self.update_instructions()
         self.update_readiness()
         self.apply_filter()
@@ -704,22 +733,33 @@ class Window(QMainWindow):
                  '4. ЗАПУСК: дождитесь «Готово», выберите полный прогон или отдельную строку на вкладке «Проверки».',
                  'Кнопка запуска не активирует выходы, пока не подтверждены необходимые устройства и версии.', '',
                  'ПОДКЛЮЧЕНИЕ: '+PROFILES[profile]+' к V2-тестеру', '',
-                 'Тестер → ПК по USB. Проверяемая плата → внешний источник. GND общий. Плюсовые выходы двух плат не соединять.',
-                 'UART J13/J7/J4/J11/J14: 2↔3, 3↔2. J13/J7 дополнительно RTS/CTS: 5↔4, 4↔5.',
-                 'GND: J13/6, J7/6, J4/10, J11/6, J14/4. Контакт 1 (+5_PERIPH) межплатных жгутов свободен.',
-                 'CAN1 J16, CAN2 J17: 2↔2 (H), 3↔3 (L), 4↔4 (GND). Согласование по концам.', '', 'PWM: тестер → проверяемая плата']
-        for n in range(1,14): lines.append(f'PWM{n}: J10/{15-n} ↔ J10/{16-n if profile=="v1" else 15-n}')
-        lines += ['RCIN: J10/1 ↔ J10/1. Земля PWM — J8; питание ряда J9 между платами не соединять.']
-        if profile == 'v1': lines += ['PWM14: J10/2 проверяемой V1 → осциллограф; 50 Гц, 1500 мкс.']
-        lines += ['', 'I²C: только одна пара за раз, по порядку программы J5 → J4 → J11.',
-                  'J5: SCL 2↔2, SDA 3↔3. J4/J11: SCL 4↔4, SDA 5↔5. UART и GND остаются подключены.',
-                  'Все внешние I²C V1 — одна I²C2.' if profile=='v1' else 'J4/J5 — I²C2; J11 — I²C4.',
-                  '', 'ADC: внешний источник → только проверяемая плата. J1/3 напряжение, J1/4 ток, J12/2 давление, J12/3 RSSI. Общий GND. Показаны вольты входа MCU после делителя.',
-                  'Камера CVBS → J3/2, монитор ← J2/2; сигнальная земля — контакт 3. Питание аксессуаров — по их номиналу.',
-                  'Safety: J4/6 сигнал, J4/7 LED, J4/8 3V3, J4/10 GND. Зуммер — штатное подключение к J4/9. К тестеру эти аксессуары не подключать.',
-                  'Питание платы: J1/6 +5 В, J1/1–2 GND. J1/5 на V1 +5 В, на V2/Vib отдельная линия +12 В.',
+                 'Тестер → ПК по USB. Полётник питается от внешнего источника. GND общий. Плюсовые выходы двух плат не соединять.',
+                 '', 'UART: соедините TX контакта 2 с RX контакта 3 на другой плате и наоборот.',
+                 'Телеметрия 1 и 2: дополнительно перекрестите RTS и CTS, 5↔4 и 4↔5.',
+                 'Контакт 1 (+5_PERIPH) межплатных жгутов свободен.']
+        for port, ground in (('j13', 6), ('j7', 6), ('j4', 10), ('j11', 6), ('j14', 4)):
+            name, place = uart_label(port, profile), locator(port, profile)
+            lines.append(f'{name} ({place + ", " if place else ""}GND {ground}).')
+        if profile in ('v2', 'v2_vib'):
+            lines.append('Подписи Telem/Ser соответствуют проверенной PCB Mini rev1.2. Если маркировка вашего экземпляра отличается, сверьтесь с его схемой.')
+        lines += ['', f'CAN1 и {can_label(2, profile)}: 2↔2 (H), 3↔3 (L), 4↔4 (GND). Согласование по концам.',
+                  '', 'Гребёнка PWM: полётник → тестер по одинаковым номерам каналов.']
+        for n in range(1, 14):
+            lines.append(f'PWM{n}: полётник J10/{16-n if profile=="v1" else 15-n} → тестер J10/{15-n}')
+        lines += [f'{RCIN_LABEL}: тестер → полётник, контакт 1 сигнального ряда на обеих платах.',
+                  'Соедините земли гребёнок. Питающие ряды между платами не соединяйте.']
+        if profile == 'v1':
+            lines.append('PWM14: выход полётника V1 → осциллограф (J10/2), 50 Гц, 1500 мкс.')
+        lines += ['', 'I²C: подключайте только одну пару за раз, в порядке строк ниже.',
+                  f'{i2c_label("j5")}: SCL 2↔2, SDA 3↔3.',
+                  f'{i2c_label("j4")} и {i2c_label("j11")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.',
+                  'Все внешние I²C V1 — одна I²C2.' if profile=='v1' else 'Отдельное гнездо и GPS1 — I²C2, GPS2 — I²C4.',
+                  '', 'ADC: внешний источник → только полётник. POWER: контакт 3 напряжение, 4 ток. ADC: контакт 2 давление, 3 RSSI. Показаны вольты входа MCU после делителя.',
+                  'Камера CVBS → CAM/2, VTX/2 → монитор. Сигнальная земля — контакт 3.',
+                  'GPS1: safety — контакты 6 (сигнал), 7 (LED), 8 (3V3), 10 (GND). Зуммер — контакт 9. К тестеру эти аксессуары не подключать.',
+                  'POWER: контакт 6 +5 В, 1–2 GND. Контакт 5 на V1 +5 В, на V2/Vib отдельная линия +12 В.',
                   'При измерении тока нагрева USB проверяемой платы отключён.',
-                  'SWD J18: 1 VREF, 2 SWCLK, 3 SWDIO, 4 GND. USB/SWD проверяются отдельным прибором/кабелем.',
+                  'SWD: 1 VREF, 2 SWCLK, 3 SWDIO, 4 GND. USB/SWD проверяются отдельным прибором/кабелем.',
                   '', 'ЗАПУСК: выбрать ревизию и COM тестера → «Подключить» → дождаться «Готово» → «Начать проверку». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
                   'Режимы SBUS и DShot в этом выпуске недоступны. Автоматической прошивки плат нет.']
         self.instructions.setPlainText('\n'.join(lines))

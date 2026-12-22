@@ -129,9 +129,12 @@ def test_manual_instructions_remain_visible_on_sensor_tab(window):
 def test_selected_profile_has_its_actual_pwm_and_i2c_wiring(window):
     window.profile_box.setCurrentIndex(0)
     text=window.instructions.toPlainText()
-    assert 'PWM1: J10/14 ↔ J10/15' in text and 'PWM14' in text and 'Все внешние I²C V1' in text
+    assert 'PWM1: полётник J10/15 → тестер J10/14' in text and 'PWM14' in text and 'Все внешние I²C V1' in text
+    assert 'Telem2 / Ser2' not in text
     window.profile_box.setCurrentIndex(2)
-    assert 'PWM1: J10/14 ↔ J10/14' in window.instructions.toPlainText()
+    text = window.instructions.toPlainText()
+    assert 'PWM1: полётник J10/14 → тестер J10/14' in text
+    assert 'Telem2 / Ser2 · SERIAL1' in text and 'Telem3 / Ser3 · AUX' in text
 
 
 def test_problem_filter_keeps_active_operator_step_visible(window):
@@ -231,10 +234,11 @@ def test_error_card_and_saved_report_identify_connector_and_recovery(window):
     window.table.selectRow(list(window.session.by_id).index('uart.j7.rx'))
     window.refresh_results()
     text=window.detail.toPlainText()
-    assert all(value in text for value in ('UART J7','2001','Что проверить','контакт 2','плата → тестер','Получено: 0'))
+    assert all(value in text for value in ('Telem1 / Ser1','2001','Что проверить','контакт 2','полётник → тестер','Получено: 0'))
     window.save_report()
     report=json.loads((window.last_report/'report.json').read_text(encoding='utf-8'))
-    assert report['diagnostics']['uart.j7.rx']['node'].startswith('UART J7')
+    assert report['diagnostics']['uart.j7.rx']['node'].startswith('Telem1 / Ser1')
+    assert report['results']['uart.j7.rx']['direction'] == 'dut_to_tester'
     assert 'контакт 2' in (window.last_report/'report.html').read_text(encoding='utf-8')
 
 
