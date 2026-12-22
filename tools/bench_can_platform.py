@@ -54,17 +54,53 @@ _ERROR = b'''    const uint32_t observed_ecr = can_->ECR;
         const uint32_t observed_pending = trace_first ? can_->TXBRP : 0U;'''
 _END = b'        }\n    }\n}\n\nvoid CANIface::pollErrorFlags()'
 
+_H7_LIMIT = b'#define MESSAGE_RAM_END_ADDR 0x4000B5FC\n\n#elif defined(STM32G4)'
+_IFACE_CONSTRUCTOR = b'    if (index >= HAL_NUM_CAN_IFACES) {'
+_H7_RAM_START = b'    uint32_t num_elements = 0;\n\n    can_->RXESC = 0x777; '
+_H7_RAM_END = b'#endif\n}\n\nvoid CANIface::handleTxCompleteInterrupt'
+_H7_RAM_LAYOUT = b'''    constexpr uint32_t rx_elements = FDCAN_NUM_RXFIFO0_SIZE / FDCAN_FRAME_BUFFER_SIZE;
+    constexpr uint32_t tx_elements = FDCAN_TX_FIFO_BUFFER_SIZE / FDCAN_FRAME_BUFFER_SIZE;
+    static_assert(rx_elements <= 64 && tx_elements <= 32, "FDCAN queue size out of range");
+
+    // A bus-off reinitialization rewrites the registers using this interface's old slice.
+    if (MessageRam_.EndAddress == 0) {
+        const uint32_t rx_start = FDCANMessageRAMOffset_;
+        const uint32_t tx_start = rx_start + rx_elements * FDCAN_FRAME_BUFFER_SIZE;
+        const uint32_t end = tx_start + tx_elements * FDCAN_FRAME_BUFFER_SIZE;
+        if (end > FDCAN_MESSAGE_RAM_WORDS) {
+            AP_HAL::panic("CANFDIface: Message RAM Overflow!");
+            return;
+        }
+        MessageRam_.RxFIFO0SA = SRAMCAN_BASE + rx_start * sizeof(uint32_t);
+        MessageRam_.TxFIFOQSA = SRAMCAN_BASE + tx_start * sizeof(uint32_t);
+        MessageRam_.EndAddress = SRAMCAN_BASE + end * sizeof(uint32_t);
+        FDCANMessageRAMOffset_ = end;
+    }
+
+    can_->RXESC = 0x777;
+    can_->TXESC = 0x7;
+    can_->RXF0C = (MessageRam_.RxFIFO0SA - SRAMCAN_BASE) | (rx_elements << 16);
+    can_->TXBC = (MessageRam_.TxFIFOQSA - SRAMCAN_BASE) | (tx_elements << 24);
+'''
+
+
 
 @contextmanager
 def bench_can_platform(checkout):
-    """Reuse the driver's existing ECR observation and never clear flags for tracing."""
+    """Temporarily reuse H743 message RAM and observe the existing FDCAN error reads."""
     path = checkout / _PATH
     original = path.read_bytes()
     pinned = subprocess.check_output(['git', 'show', f'HEAD:{_PATH}'], cwd=checkout)
     marker = b'static inline void handleCANInterrupt'
-    if original != pinned or any(original.count(mark) != 1 for mark in (marker, _IRQ, _RX, _TX, _ECR, _END)):
+    anchors = (marker, _IRQ, _RX, _TX, _ECR, _END, _H7_LIMIT, _IFACE_CONSTRUCTOR, _H7_RAM_START, _H7_RAM_END)
+    if original != pinned or any(original.count(mark) != 1 for mark in anchors):
         raise ValueError('Use a clean CAN driver in the pinned diagnostic build checkout')
-    patched = original.replace(marker, _HOOKS + marker)
+    start = original.index(_H7_RAM_START)
+    end = original.index(_H7_RAM_END, start)
+    patched = original[:start] + _H7_RAM_LAYOUT + original[end:]
+    patched = patched.replace(_H7_LIMIT, b'#define FDCAN_MESSAGE_RAM_WORDS 2560U\n\n#elif defined(STM32G4)')
+    patched = patched.replace(_IFACE_CONSTRUCTOR, b'    MessageRam_ = {};\n' + _IFACE_CONSTRUCTOR)
+    patched = patched.replace(marker, _HOOKS + marker)
     patched = patched.replace(_IRQ, b'''    if (mybox_can_active(iface_index)) {
         const auto *r=CANIface::Can[iface_index];
         const uint32_t ir=r->IR;

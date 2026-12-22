@@ -606,7 +606,7 @@ void command(const bench::Command &c) {
             pc_session = c.nonce;
             last_pc_run = 0;
         }
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.8\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.9\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
