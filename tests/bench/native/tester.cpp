@@ -90,18 +90,45 @@ int main(int argc,char **argv) {
   if(after_send) can[1]->error_on_send=true;
   else can[1]->errors++;
   measurement(); fake_ms++;
-  if(after_send) bench_can::capture(1,0x10008,3);
+  if(after_send) {
+   bench_can::tx_header(1,0x6a1U<<18,8U<<16);
+   bench_can::capture(1,0x10008,3);
+   bench_can::capture(1,0x20010,1);
+  }
   measurement();
   if(can[1]->sent.size()!=(after_send ? 1U : 0U) || can[0]->errors || active.phase!=Phase::CanObserve) return 33;
   if(after_send) {
-   char trace[192], observed[420];
-   bench_can::Trace snapshot{};
-   bench_can::wire(trace,sizeof(trace),snapshot,false);
-   snprintf(observed,sizeof(observed),"{\"uid\":\"DUT1\",\"id\":%u,\"event\":\"can_observation\",\"channel\":2,\"rx_frames\":0,\"tx_frames\":0,\"trace\":%s}",active.nonce,trace);
+   char trace[bench_can::Encoded+1], observed[501];
+   bench_can::arm(1);
+   bench_can::ready(1,false);
+   bench_can::fifo(1,0,0x456U<<18,8U<<16);
+   bench_can::received(1,0x456,2);
+   const auto observation=bench_can::finish(1,false);
+   bench_can::encode(trace,observation);
+   const int length=snprintf(observed,sizeof(observed),"{\"uid\":\"DUT1\",\"id\":%u,\"event\":\"can_observation\",\"channel\":2,\"rx_frames\":0,\"tx_frames\":0,\"fdcan\":\"%s\"}",active.nonce,trace);
+   if(length<0 || length+20>512) return 34;
    inject(observed);
   } else {
    fake_ms+=201; measurement();
   }
+ } else if(!strcmp(s,"can_cancel_repeat")) {
+  start("can.2"); ack(); measurement();
+  const uint32_t first=active.nonce;
+  bench_can::capture(1,0x10008,3);
+  bench::Command stop; stop.id=50; strcpy(stop.op,"stop"); command(stop);
+  char stopped[180];
+  snprintf(stopped,sizeof(stopped),"{\"id\":%lu,\"ok\":true,\"uid\":\"DUT1\"}",(unsigned long)cleanup.peer_id);
+  inject(stopped,2);
+  start("can.2"); ack();
+  if(first==active.nonce || bench_can::snapshot(1).word[bench_can::ErrorPolls]) return 35;
+  can[1]->errors++;
+  measurement();
+  if(active.phase!=Phase::CanObserve) return 36;
+  char late[200];
+  snprintf(late,sizeof(late),"{\"uid\":\"DUT1\",\"id\":%lu,\"event\":\"can_observation\",\"channel\":2,\"rx_frames\":0,\"tx_frames\":0}",(unsigned long)first);
+  inject(late);
+  if(active.phase!=Phase::CanObserve) return 37;
+  fake_ms+=201; measurement();
  } else if(!strcmp(s,"can_errors")) {
   start("can.1"); ack(); can[0]->errors++; can[0]->rx.emplace_back(0x6b0,active.can_payload,8); measurement();
   fake_ms+=201; measurement();

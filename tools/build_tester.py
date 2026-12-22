@@ -13,7 +13,7 @@ from bench_can_platform import bench_can_platform
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = 'd730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD = 'MBX_V2_Test'
-VERSION = '0.3.7'
+VERSION = '0.3.8'
 
 
 def main():

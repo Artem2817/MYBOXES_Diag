@@ -12,7 +12,7 @@ import time
 from bench_sources import pc_source_hash
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.3.11'
+VERSION = '0.3.12'
 
 
 def main():

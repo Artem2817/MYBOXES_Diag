@@ -8,6 +8,7 @@ import time
 import uuid
 
 from . import VERSION
+from .can_trace import detail_text, expand_evidence
 from .catalog import PROFILES, TESTER_LABEL, tests_for
 from .diagnosis import explain, recovery_text
 from .labels import direction_label
@@ -147,7 +148,7 @@ class Session:
             raise ValueError('Наблюдение оператора допустимо только для ожидающего ручного шага')
         if evidence is not None and not isinstance(evidence, dict):
             raise ValueError('Измерения должны быть объектом')
-        self.results[test_id] = Result(state, int(code), str(detail), expected, actual, origin, int(duration_ms), str(stage), str(direction), evidence or {})
+        self.results[test_id] = Result(state, int(code), str(detail), expected, actual, origin, int(duration_ms), str(stage), str(direction), expand_evidence(evidence or {},self.profile))
         self.log('result', test=test_id, **asdict(self.results[test_id]))
 
     def sensor(self, body):
@@ -262,11 +263,13 @@ class Session:
                      ('Направление', info['direction']), ('Ожидалось', info['expected']), ('Измерено', info['actual']),
                      ('Вывод', info['conclusion']), ('Другие возможные причины', info['alternatives']),
                      ('Как различить', info['distinguish']), ('Оператору', '\n'.join(info['checks'])),
-                     ('Исходные поля', json.dumps(r.evidence, ensure_ascii=False, indent=2))]
+                     ('Исходные поля', json.dumps({key:value for key,value in r.evidence.items() if key != 'fdcan'}, ensure_ascii=False, indent=2))]
+            detail = detail_text(r.evidence.get('fdcan'))
+            fdcan = ('<details><summary>Аппаратная трасса FDCAN</summary><pre>' + escape(detail) + '</pre></details>') if detail else ''
             fields = ''.join(f'<dt>{display(name)}</dt><dd>{display(value)}</dd>' for name, value in items if value)
             rows[test.optional].append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
                         f'</td><td>{display(r.code or "—")}</td><td>{display(info["summary"] or r.detail)}'
-                        f'<details><summary>Подробности</summary><p>{display(r.detail)}</p><dl>{fields}</dl></details></td></tr>')
+                        f'<details><summary>Подробности</summary><p>{display(r.detail)}</p><dl>{fields}</dl>{fdcan}</details></td></tr>')
         title = 'MYBOX DIAG · ' + PROFILES[self.profile] + ' · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
         html = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>' + escape(title) + '</title>'
         html += ('<style>body{font:15px system-ui;margin:32px auto;padding:0 20px;max-width:1180px;color:#17202b}'

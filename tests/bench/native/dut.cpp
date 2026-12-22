@@ -30,7 +30,7 @@ bool DutHardware::job_result(uint16_t &code,uint32_t &evidence) { if(!fake_job_d
 bool DutHardware::job_busy() { return fake_job; }
 void DutHardware::cancel_job() { fake_job_done=false; }
 uint16_t DutHardware::i2c_exchange(bool,uint32_t,I2cTrace &trace) { trace.scl=trace.sda=true; return 0; }
-bool DutHardware::can_prepare(uint8_t,uint32_t) { return true; }
+bool DutHardware::can_prepare(uint8_t channel,uint32_t) { bench_can::arm(channel-1); bench_can::ready(channel-1,false); return true; }
 uint16_t DutHardware::can_echo(uint8_t,uint32_t) { return fake_can_error; }
 bool DutHardware::can_evidence(uint8_t,uint32_t &received,uint32_t &confirmed) { received=confirmed=3; return fake_can_ready; }
 bool DutHardware::osd_register() { return true; }

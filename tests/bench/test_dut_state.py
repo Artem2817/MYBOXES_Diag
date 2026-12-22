@@ -4,6 +4,7 @@ import sys
 import pytest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'pc'))
+from mybox_bench.can_trace import decode_trace
 from mybox_bench.protocol import Parser
 
 
@@ -39,7 +40,11 @@ def test_dut_production_state_machine(dut_binary,scenario,state,code):
 def test_can_proof_requires_confirmation_and_stable_window(dut_binary):
     frames=Parser().feed(subprocess.check_output([str(dut_binary),'can_proof']))
     observation, proof = frames
-    assert observation.body['event'] == 'can_observation' and observation.body['trace']['ecr'] == 0xffffffff
+    assert observation.body['event'] == 'can_observation'
+    trace = decode_trace(observation.body['fdcan'], 'dut', 'v2', 1, 33)
+    assert trace['ready']['ms'] == 0 and trace['ready']['registers'] is None
+    assert trace['first_error'] is None and trace['before_cleanup'] is not None
+    assert trace['counters']['hardware_fifo_frames'] == 0
     body=proof.body
     assert body['event']=='can_result' and body['id']==33 and body['channel']==1
     assert body['rx_frames']==3 and body['tx_frames']==3 and body['errors']==0

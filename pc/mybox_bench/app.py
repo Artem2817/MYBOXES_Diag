@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
 
 from . import VERSION
 from .board_view import BoardView
+from .can_trace import detail_text
 from .catalog import PENDING_MODELS, PROFILES, RUN_PROFILES, TESTER_LABEL
 from .diagnosis import error_catalog, explain, handoff_block, recorded_actual, recovery_text
 from .labels import MINI12_I2C4_SCL, RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
@@ -285,6 +286,10 @@ class Window(QMainWindow):
         detail_layout = QVBoxLayout(detail_page)
         detail_layout.setContentsMargins(0, 0, 0, 0)
         detail_layout.addWidget(self.detail, 1)
+        self.fdcan_details = QCheckBox('Аппаратная трасса FDCAN')
+        self.fdcan_details.setVisible(False)
+        self.fdcan_details.clicked.connect(self.select_test)
+        detail_layout.addWidget(self.fdcan_details)
         detail_layout.addWidget(self.repeat_button)
         self.board_button = QPushButton('Показать на схеме')
         self.board_button.clicked.connect(self.open_check_on_board)
@@ -705,6 +710,11 @@ class Window(QMainWindow):
             return
         test = self.session.tests[row]
         result = self.session.results[test.id]
+        key = (self.session.session_id, test.id)
+        observations = result.evidence.get('fdcan')
+        if key != self.detail_result_key:
+            self.fdcan_details.setChecked(False)
+        self.fdcan_details.setVisible(bool(isinstance(observations,dict) and any(observations.values())))
         text = f'{result_label(result)}\n\n' + recovery_text(test, result, self.session.profile)
         if result.code:
             text += f'\n\nКод {result.code}'
@@ -725,9 +735,11 @@ class Window(QMainWindow):
                       'control_link':'служебная связь с платой','pc_usb':'USB-связь ПК с тестером'}
             text += '\nЭтап: ' + stages.get(result.stage,result.stage)
         if result.evidence:
-            text += '\n\nИзмерения и счётчики:\n' + json.dumps(result.evidence,ensure_ascii=False,indent=2)
+            detail_fields = {name:value for name,value in result.evidence.items() if name != 'fdcan'}
+            text += '\n\nИзмерения и счётчики:\n' + json.dumps(detail_fields,ensure_ascii=False,indent=2)
+        if self.fdcan_details.isChecked() and observations:
+            text += '\n\n' + detail_text(observations)
         text += '\n\nДля повторного запуска выбранного шага используйте кнопку под этой карточкой.'
-        key = (self.session.session_id, test.id)
         scroll = self.detail.verticalScrollBar()
         position = scroll.value() if key == self.detail_result_key else scroll.minimum()
         self.detail_result_key = key

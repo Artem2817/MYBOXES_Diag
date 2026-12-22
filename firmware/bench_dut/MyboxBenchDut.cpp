@@ -74,6 +74,7 @@ void restore_flow() {
     palSetPadMode(GPIOE,9,PAL_MODE_ALTERNATE(8)); palSetPadMode(GPIOE,10,PAL_MODE_ALTERNATE(8));
 }
 void stop() {
+    if (work.mode==Mode::Can) { bench_can::finish(work.channel-1,hal.gpio->read(69U+work.channel)); }
     hw.stop(); hw.cancel_job(); restore_flow();
     // Only the raw measurement port can contain an incomplete protocol fragment.
     // The control parser may already hold a following STOP after resynchronization.
@@ -87,7 +88,7 @@ void result(const char *state,uint16_t code,const char *detail,const char *expec
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.7\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.8\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
@@ -95,9 +96,10 @@ bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured &
 void can_observation() {
     uint32_t received=0,confirmed=0;
     hw.can_evidence(work.channel,received,confirmed);
-    char trace[192];
-    bench_can::wire(trace,sizeof(trace),bench_can::snapshot(work.channel-1),hal.gpio->read(69U+work.channel));
-    send(control,3,"{\"event\":\"can_observation\",\"uid\":\"%s\",\"id\":%lu,\"channel\":%u,\"rx_frames\":%lu,\"tx_frames\":%lu,\"trace\":%s}",
+    char trace[bench_can::Encoded+1];
+    const auto sample=bench_can::finish(work.channel-1,hal.gpio->read(69U+work.channel));
+    bench_can::encode(trace,sample);
+    send(control,3,"{\"event\":\"can_observation\",\"uid\":\"%s\",\"id\":%lu,\"channel\":%u,\"rx_frames\":%lu,\"tx_frames\":%lu,\"fdcan\":\"%s\"}",
          uid,(unsigned long)work.id,unsigned(work.channel),(unsigned long)received,(unsigned long)confirmed,trace);
 }
 

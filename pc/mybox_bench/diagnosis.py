@@ -85,6 +85,15 @@ def recorded_actual(test, result):
                 parts.append('К этому снимку контроллер учёл несколько событий. LEC относится к последнему из них.')
         else:
             parts.append(f'{label} · FDCAN не передал событие CEL для этой попытки.')
+    observations = values.get('fdcan')
+    if isinstance(observations, dict):
+        for role, label in (('tester','Тестер'), ('dut','DUT')):
+            trace = observations.get(role)
+            if isinstance(trace, dict):
+                count = (trace.get('counters') or {}).get('hardware_fifo_frames', 'нет захвата')
+                parts.append(f'{label} · кадров из аппаратного FIFO: {count}.')
+            else:
+                parts.append(f'{label} · аппаратная трасса не получена.')
     return ' '.join(parts)
 
 
