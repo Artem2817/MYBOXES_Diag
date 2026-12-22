@@ -72,8 +72,39 @@ int main(int argc,char **argv) {
  else if(!strcmp(s,"rcin_loss_valid")) {
   start("rcin.loss"); ack(); fake_ppm_frames=4; fake_ms+=500; measurement(); fake_ms+=150; peer_pass();
  } else if(!strcmp(s,"rcin_valid")) { start("rcin.ppm"); ack(); fake_ppm_frames=4; fake_ms+=100; peer_pass(); }
- else if(!strcmp(s,"can_errors")) {
+ else if(!strcmp(s,"can2_early_aggregate_after_send") || !strcmp(s,"can2_early_aggregate_before_send")) {
+  const bool after_send=!strcmp(s,"can2_early_aggregate_after_send");
+  control_port=after_send ? 1 : 5;
+  start("can.1"); ack();
+  for(unsigned i=0;i<4;i++) can[0]->rx.emplace_back(0x6b0,active.can_payload,8);
+  char frames[200];
+  snprintf(frames,sizeof(frames),"{\"uid\":\"DUT1\",\"id\":%u,\"event\":\"can_result\",\"channel\":1,\"rx_frames\":4,\"tx_frames\":4,\"errors\":0}",active.nonce);
+  inject(frames); measurement();
+  char stopped[100]; snprintf(stopped,sizeof(stopped),"{\"id\":%lu,\"ok\":true,\"uid\":\"DUT1\"}",(unsigned long)cleanup.peer_id);
+  inject(stopped,2);
+  start("can.2");
+  fake_ms+=23;
+  measurement();
+  if(!can[1]->sent.empty()) return 32;
+  ack();
+  if(after_send) can[1]->error_on_send=true;
+  else can[1]->errors++;
+  measurement(); fake_ms++;
+  if(after_send) bench_can::capture(1,0x10008,3);
+  measurement();
+  if(can[1]->sent.size()!=(after_send ? 1U : 0U) || can[0]->errors || active.phase!=Phase::CanObserve) return 33;
+  if(after_send) {
+   char trace[192], observed[420];
+   bench_can::Trace snapshot{};
+   bench_can::wire(trace,sizeof(trace),snapshot,false);
+   snprintf(observed,sizeof(observed),"{\"uid\":\"DUT1\",\"id\":%u,\"event\":\"can_observation\",\"channel\":2,\"rx_frames\":0,\"tx_frames\":0,\"trace\":%s}",active.nonce,trace);
+   inject(observed);
+  } else {
+   fake_ms+=201; measurement();
+  }
+ } else if(!strcmp(s,"can_errors")) {
   start("can.1"); ack(); can[0]->errors++; can[0]->rx.emplace_back(0x6b0,active.can_payload,8); measurement();
+  fake_ms+=201; measurement();
  } else if(!strcmp(s,"can_valid") || !strcmp(s,"can_no_proof") || !strcmp(s,"can_peer_failure") || !strcmp(s,"can_proof_timeout")) {
   start("can.1"); ack(); for(unsigned i=0;i<3;i++) can[0]->rx.emplace_back(0x6b0,active.can_payload,8); measurement();
   if(!strcmp(s,"can_valid")) {

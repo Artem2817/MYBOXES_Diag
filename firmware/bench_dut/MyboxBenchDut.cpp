@@ -10,6 +10,9 @@
 #include "dut_hardware.h"
 #include "build_id.h"
 #include "profile.h"
+#include "can_trace.h"
+
+MYBOX_CAN_TRACE_HOOKS()
 
 const AP_HAL::HAL &hal=AP_HAL::get_HAL();
 void setup(); void loop();
@@ -84,10 +87,19 @@ void result(const char *state,uint16_t code,const char *detail,const char *expec
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.6\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.7\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
+
+void can_observation() {
+    uint32_t received=0,confirmed=0;
+    hw.can_evidence(work.channel,received,confirmed);
+    char trace[192];
+    bench_can::wire(trace,sizeof(trace),bench_can::snapshot(work.channel-1),hal.gpio->read(69U+work.channel));
+    send(control,3,"{\"event\":\"can_observation\",\"uid\":\"%s\",\"id\":%lu,\"channel\":%u,\"rx_frames\":%lu,\"tx_frames\":%lu,\"trace\":%s}",
+         uid,(unsigned long)work.id,unsigned(work.channel),(unsigned long)received,(unsigned long)confirmed,trace);
+}
 
 bool start_heater(bool manual, uint32_t duration) {
     const auto &s=hw.heat_sample();
@@ -194,6 +206,10 @@ void command(uint8_t port,const bench::Command &c) {
     if(!connected || port!=control) { ack(port,c.id,false,1005); return; }
     last_link=now; hw.heartbeat();
     if(!strcmp(c.op,"ping")) { ack(port,c.id,true); return; }
+    if(!strcmp(c.op,"can_observe")) {
+        if(work.mode==Mode::Can && c.id==work.id && c.nonce==work.nonce) { can_observation(); }
+        return;
+    }
     if(!strcmp(c.op,"trigger")) {
         if(c.id!=c.nonce || c.nonce!=work.nonce || work.triggered ||
            (work.mode!=Mode::UartTx && work.mode!=Mode::Pwm)) { return; }
@@ -303,11 +319,16 @@ void advance() {
         work.mode=Mode::Pwm;
     } else if(work.mode==Mode::Can) {
         const uint16_t code=hw.can_echo(work.channel,work.nonce);
-        if(code) { result("failed",code,"CAN: ошибка при физическом обмене"); return; }
+        if(code) {
+            can_observation();
+            result("failed",code,"CAN: ошибка при обмене");
+            return;
+        }
         uint32_t received=0,confirmed=0;
         if(hw.can_evidence(work.channel,received,confirmed)) {
             if(!work.stable) work.stable=now;
             if(!work.announced && now-work.stable>=100) {
+                can_observation();
                 send(control,3,"{\"event\":\"can_result\",\"uid\":\"%s\",\"id\":%lu,\"channel\":%u,\"rx_frames\":%lu,\"tx_frames\":%lu,\"errors\":0}",uid,(unsigned long)work.id,work.channel,(unsigned long)received,(unsigned long)confirmed);
                 work.announced=true;
             }

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
 from . import VERSION
 from .board_view import BoardView
 from .catalog import PENDING_MODELS, PROFILES, RUN_PROFILES, TESTER_LABEL
-from .diagnosis import error_catalog, explain, handoff_block, recovery_text
+from .diagnosis import error_catalog, explain, handoff_block, recorded_actual, recovery_text
 from .labels import MINI12_I2C4_SCL, RCIN_LABEL, can_label, direction_label, i2c_label, locator, service_ports, uart_label
 from .readiness import TESTER_VERSION, DUT_VERSION, tester_problem, dut_problem, start_problem
 from .session import ADC_STATUS, Cycle, LABELS, Session, adc_state, result_label
@@ -709,8 +709,9 @@ class Window(QMainWindow):
             text += f'\n\nКод {result.code}'
         if result.expected is not None:
             text += '\n\nОжидалось: ' + str(result.expected)
-        if result.actual is not None:
-            text += '\nПолучено: ' + str(result.actual)
+        actual = recorded_actual(test, result)
+        if actual:
+            text += '\nПолучено: ' + actual
         if result.origin:
             text += '\nИсточник: ' + {'tester':'тестер','dut':'проверяемая плата','pc':'программа ПК',
                                        'operator':'оператор','catalog':'перечень проверок',

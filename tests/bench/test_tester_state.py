@@ -5,6 +5,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'pc'))
 from mybox_bench.protocol import Parser
+from mybox_bench.session import Result
+from mybox_bench.catalog import tests_for as catalog
+from mybox_bench.diagnosis import explain
 
 
 @pytest.fixture(scope='module')
@@ -18,6 +21,32 @@ def tester_binary(tmp_path_factory):
                     '-I', str(root/'firmware/bench_tester'), '-I', str(root/'firmware/bench_shared'),
                     str(root/'tests/bench/native/tester.cpp'), '-o', str(binary)], check=True)
     return binary
+
+
+@pytest.mark.parametrize('point', ['before', 'after'])
+def test_can2_early_failure_with_can1_control_and_peer_evidence(tester_binary, point):
+    frames = Parser().feed(subprocess.check_output([str(tester_binary), f'can2_early_aggregate_{point}_send']))
+    can1, can2 = [f.body for f in frames if f.body.get('event') == 'result']
+    assert (can1['state'], can1['evidence']['can_replies']) == ('passed', 4)
+    assert (can2['state'], can2['code'], can2['origin']) == ('failed', 2105, 'tester')
+    assert can2['duration_ms'] in (23, 24)
+    evidence = can2['evidence']
+    assert evidence['can_replies'] == 0 and evidence['peer_ready']
+    assert evidence['can_tester_trace']['silent_pin'] == 0
+    test = next(test for test in catalog('v2') if test.id == 'can.2')
+    result = Result(**{key: can2[key] for key in ('state', 'code', 'origin', 'stage', 'evidence')})
+    actual = explain(test, result, 'v2')['actual']
+    assert '0 → 1' in actual and 'тестере: 0' in actual
+    if point == 'after':
+        assert evidence['can_tester_trace']['event']['lec'] == 3
+        assert evidence['can_tester_trace']['event']['tec'] == 8
+        assert evidence['can_tester_trace']['first_send'] == 1
+        assert evidence['can_dut_trace']['event'] is None
+        assert 'DUT сообщил RX 0, подтверждённый TX 0' in actual and '(ACK)' in actual
+    else:
+        assert evidence['can_tester_trace']['sends'] == 0
+        assert evidence['can_dut_rx'] is None and evidence['can_dut_tx'] is None
+        assert 'Отчёт со счётчиками DUT не получен' in actual
 
 
 @pytest.mark.parametrize('scenario,state,code', [

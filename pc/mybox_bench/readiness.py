@@ -2,8 +2,8 @@
 from .catalog import PROFILES, RUN_PROFILES
 from .labels import service_ports
 
-TESTER_VERSION = '0.3.6'
-DUT_VERSION = '0.3.6'
+TESTER_VERSION = '0.3.7'
+DUT_VERSION = '0.3.7'
 
 
 def tester_problem(info):

@@ -38,8 +38,9 @@ def test_dut_production_state_machine(dut_binary,scenario,state,code):
 
 def test_can_proof_requires_confirmation_and_stable_window(dut_binary):
     frames=Parser().feed(subprocess.check_output([str(dut_binary),'can_proof']))
-    assert len(frames)==1
-    body=frames[0].body
+    observation, proof = frames
+    assert observation.body['event'] == 'can_observation' and observation.body['trace']['ecr'] == 0xffffffff
+    body=proof.body
     assert body['event']=='can_result' and body['id']==33 and body['channel']==1
     assert body['rx_frames']==3 and body['tx_frames']==3 and body['errors']==0
 

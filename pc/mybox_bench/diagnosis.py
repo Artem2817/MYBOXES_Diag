@@ -29,6 +29,65 @@ def handoff_block(test, result, profile):
             f'Для переноса проверьте {uart_label(spare, profile)} в обе стороны.')
 
 
+def recorded_actual(test, result):
+    parts = [str(result.actual)] if result.actual not in (None, '') else []
+    if not test.id.startswith('can.'):
+        return ' '.join(parts)
+    if result.state not in ('passed', 'failed', 'blocked', 'cancelled'):
+        return ' '.join(parts)
+    values = result.evidence
+    ready = values.get('peer_ready')
+    if ready is True:
+        parts.append('DUT подтвердил подготовку по служебной линии.')
+    if result.stage == 'prepare' and ready is not True:
+        parts.append('Измерение CAN не подтверждено на этапе подготовки.')
+    if result.stage == 'can_echo':
+        before, after = values.get('can_errors_before'), values.get('can_errors_after')
+        delta, replies = values.get('can_errors'), values.get('can_replies')
+        if type(before) is int and type(after) is int:
+            parts.append(f'Суммарный счётчик HAL тестера: {before} → {after}.')
+        elif type(delta) is int:
+            parts.append(f'Изменение суммарного счётчика HAL тестера: {delta:+d}.')
+        if type(replies) is int:
+            parts.append(f'Подтверждённые эхо текущей попытки на тестере: {replies}.')
+    rx, tx = values.get('can_dut_rx'), values.get('can_dut_tx')
+    communicated = values.get('can_dut_observed')
+    # Legacy firmware filled these fields only after a report with >=3 RX and TX on the DUT.
+    if (type(rx) is int and type(tx) is int and
+            (communicated is True or communicated is None and rx >= 3 and tx >= 3)):
+        parts.append(f'DUT сообщил RX {rx}, подтверждённый TX {tx}.')
+    else:
+        parts.append('Отчёт со счётчиками DUT не получен.')
+    for label, key in (('Тестер', 'can_tester_trace'), ('DUT', 'can_dut_trace')):
+        trace = values.get(key)
+        if not isinstance(trace, dict):
+            continue
+        sends = trace.get('sends')
+        if type(sends) is int and sends >= 0:
+            parts.append(f'{label} · попыток send: {sends}.')
+            if sends:
+                status = {1: 'кадр принят в очередь', 2: 'очередь заполнена', 3: 'команда отклонена'}.get(trace.get('first_send'))
+                if status:
+                    writable = 'доступен' if trace.get('first_tx_available') else 'недоступен'
+                    parts.append(f'{label} · первый send: {status}. TX при select {writable}.')
+        if trace.get('silent_pin') in (0, 1):
+            parts.append(f'{label} · GPIO SILENT при снимке: {trace["silent_pin"]}.')
+        event = trace.get('event')
+        if isinstance(event, dict):
+            lec = event.get('lec')
+            kind = {1: 'stuff', 2: 'form', 3: 'ACK', 4: 'bit 1', 5: 'bit 0', 6: 'CRC'}.get(lec)
+            if kind:
+                parts.append(f'{label} · LEC при первой выборке HAL: {lec} ({kind}).')
+            else:
+                parts.append(f'{label} · уточняющий LEC отсутствует (код {lec}).')
+            parts.append(f'{label} · TEC {event.get("tec")}, REC {event.get("rec")}, CEL {event.get("cel")}.')
+            if type(event.get('cel')) is int and event['cel'] > 1:
+                parts.append('К этому снимку контроллер учёл несколько событий. LEC относится к последнему из них.')
+        else:
+            parts.append(f'{label} · FDCAN не передал событие CEL для этой попытки.')
+    return ' '.join(parts)
+
+
 def explain(test, result, profile):
     code = error_catalog().get(result.code, {}) if result.code else {}
     key = test.id
@@ -126,7 +185,7 @@ def explain(test, result, profile):
                 conclusion=conclusion if problem else '', alternatives=alternatives if problem else '',
                 distinguish=discriminate if problem else '',
                 expected=result.expected if result.expected not in (None, '') else contract.get('expected', 'Ожидание не записано'),
-                actual=result.actual if result.actual not in (None, '') else 'Измерение не записано',
+                actual=recorded_actual(test, result) or 'Измерение не записано',
                 stage=result.stage or 'Этап не записан', direction=direction_label(result.direction),
                 source=result.origin or 'Источник не записан', evidence=result.evidence)
 
@@ -166,13 +225,14 @@ def _interpret(test, result, profile, transfer, contract):
                 'Снимите один пакет на TX отправителя и RX получателя с общей временной шкалой.')
     if code in (2101, 2102, 2103, 2105):
         side = {'tester': 'тестер', 'dut': 'проверяемая плата'}.get(result.origin, 'сторона не записана')
-        summary = {2101: 'Контроллер не начал обмен, не отправил кадр или не получил ожидаемый ответ.',
+        summary = {2101: ('Не подтверждена инициализация контроллера.' if stage == 'prepare'
+                          else 'Передача или ответ CAN не подтверждены.'),
                    2102: 'Обнаружено состояние bus-off.',
                    2103: 'Кадр текущего теста не соответствует заданию.',
-                   2105: 'За время проверки появились ошибки контроллера.'}[code]
+                   2105: 'Суммарный счётчик HAL вырос.'}[code]
         return (f'{summary} Источник: {side}.',
-                'Совместимы проблемы согласования, уровней или тайминга CAN; конкретный компонент требует проверки.',
-                'Сопоставьте осциллограмму CANH/CANL с первым счётчиком ошибок и идентификаторами кадров.')
+                'Сумма включает события шины и операций TX/RX. Тип ошибки и причина требуют отдельного наблюдения.',
+                'Снимите первый кадр и его ACK на CANH/CANL одновременно на обоих концах выбранной шины.')
     if code == 2201:
         qualified = (' У этой штатной сборки Mini 1.2 есть известное ограничение R20 на SCL.'
                      if profile == 'v2' and test.id == 'i2c.j11' else '')

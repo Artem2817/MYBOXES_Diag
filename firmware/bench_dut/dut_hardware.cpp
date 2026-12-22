@@ -10,6 +10,7 @@
 #include "variants.h"
 #include <hal.h>
 #include <AP_HAL_ChibiOS/CANIface.h>
+#include "can_trace.h"
 #include <AP_Filesystem/AP_Filesystem.h>
 #include <math.h>
 #include <stdio.h>
@@ -398,6 +399,7 @@ bool DutHardware::can_prepare(uint8_t channel,uint32_t baud) {
     if(!can[i]) can[i]=new ChibiOS::CANIface(i);
     if(!can[i] || ((!can[i]->is_initialized() || can[i]->is_busoff()) && !can[i]->init(baud))) return false;
     can[i]->clear_rx(); can_errors[i]=can[i]->getErrorCount(); can_received[i]=can_confirmed[i]=0;
+    bench_can::arm(i);
     if(!profile::V1 || i==0) hal.gpio->write(70+i,0);
     until=AP_HAL::millis()+5000; armed=true; return true;
 }
@@ -416,7 +418,9 @@ uint16_t DutHardware::can_echo(uint8_t channel,uint32_t nonce) {
         if(rx.dlc!=8 || bench::get32(rx.data)!=nonce || bench::get32(rx.data+4)!=(nonce^0xa55a3cc3U)) return 2103;
         can_received[i]++;
         AP_HAL::CANFrame tx(0x6b0+i,rx.data,8); bool rd=true,wr=true; can[i]->select(rd,wr,&tx,AP_HAL::micros64());
-        if(can[i]->send(tx,AP_HAL::micros64()+50000,AP_HAL::CANIface::AbortOnError|AP_HAL::CANIface::Loopback)<0) return 2101;
+        const int16_t send_status=can[i]->send(tx,AP_HAL::micros64()+50000,AP_HAL::CANIface::AbortOnError|AP_HAL::CANIface::Loopback);
+        bench_can::sent(i,wr,send_status);
+        if(send_status<0) return 2101;
         if(can[i]->is_busoff()) return 2102;
         if(can[i]->getErrorCount()!=can_errors[i]) return 2105;
     }
@@ -425,8 +429,8 @@ uint16_t DutHardware::can_echo(uint8_t channel,uint32_t nonce) {
 bool DutHardware::can_evidence(uint8_t channel,uint32_t &received,uint32_t &confirmed) {
     if(channel<1 || channel>2) return false;
     const unsigned i=channel-1;
-    if(!can[i] || can[i]->is_busoff() || can[i]->getErrorCount()!=can_errors[i]) return false;
     received=can_received[i]; confirmed=can_confirmed[i];
+    if(!can[i] || can[i]->is_busoff() || can[i]->getErrorCount()!=can_errors[i]) return false;
     return received>=3 && confirmed>=3;
 }
 bool DutHardware::osd_register() {

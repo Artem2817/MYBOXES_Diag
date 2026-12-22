@@ -34,6 +34,22 @@ def test_every_code_has_a_distinguishing_check_or_unknown_fallback(code):
         assert 'Неизвестный' in info['summary']
 
 
+@pytest.mark.parametrize('state,code,stage,evidence,expected,not_expected', [
+    ('failed', 2105, 'can_echo', {'can_errors_before': 2, 'can_errors_after': 3, 'can_replies': 0,
+                               'can_dut_rx': 0, 'can_dut_tx': 0, 'peer_ready': True}, '2 → 3', 'DUT сообщил RX 0'),
+    ('blocked', 1005, 'prepare', {'can_replies': 0, 'can_errors_before': 0, 'can_errors_after': 0},
+     'Измерение CAN не подтверждено', 'на тестере: 0'),
+    ('passed', 0, 'can_echo', {'can_replies': 3, 'can_dut_rx': 4, 'can_dut_tx': 3},
+     'DUT сообщил RX 4, подтверждённый TX 3', 'Отчёт со счётчиками DUT не получен'),
+])
+def test_archived_can_reports_distinguish_measured_facts_from_missing_peer(state,code,stage,evidence,expected,not_expected):
+    test = next(test for test in catalog('v2') if test.id == 'can.2')
+    result = Result(state=state, code=code, stage=stage, evidence=evidence)
+    info = explain(test, result, 'v2')
+    assert expected in info['actual'] and not_expected not in info['actual']
+    assert result.actual is None and info['evidence'] == evidence
+
+
 @pytest.mark.parametrize('profile,pin',[('v1',15),('v2',14),('v2_vib',14)])
 def test_pwm_failure_uses_the_actual_dut_and_tester_pins(profile,pin):
     test=next(t for t in catalog(profile) if t.id=='pwm.1')

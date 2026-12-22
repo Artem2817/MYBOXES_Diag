@@ -10,6 +10,9 @@
 #include "fields.h"
 #include "hardware.h"
 #include "build_id.h"
+#include "can_trace.h"
+
+MYBOX_CAN_TRACE_HOOKS()
 
 const AP_HAL::HAL &hal = AP_HAL::get_HAL();
 void setup();
@@ -45,7 +48,7 @@ struct Deferred { uint8_t kind = 0; char body[bench::MAX_PAYLOAD + 1]{}; };
 Deferred deferred[4];
 uint8_t deferred_count = 0;
 
-enum class Phase : uint8_t { Idle, Identity, Ready, UartReceive, PeerResult, PwmGuard, PwmMeasure, CanEcho, Switch };
+enum class Phase : uint8_t { Idle, Identity, Ready, UartReceive, PeerResult, PwmGuard, PwmMeasure, CanEcho, Switch, CanObserve };
 struct Active {
     Phase phase = Phase::Idle;
     char test[48]{}, profile[16]{};
@@ -57,6 +60,12 @@ struct Active {
     uint32_t can_replies = 0;
     uint32_t can_peer_rx = 0, can_peer_tx = 0;
     bool can_peer_clean = false;
+    bool can_peer_observed = false, can_peer_has_trace = false;
+    bool can_local_snapshotted = false, can_silent = false, can_peer_silent = false;
+    bench_can::Trace can_local_trace{}, can_peer_trace{};
+    uint32_t can_fault_at = 0, can_fault_errors = 0;
+    uint16_t can_fault_code = 0;
+    const char *can_fault_detail = nullptr;
     uint8_t pattern[64]{};
     uint8_t matched = 0;
     uint8_t can_payload[8]{};
@@ -196,30 +205,42 @@ void finish(const char *state, uint16_t code, const char *detail,
     if (active.phase == Phase::Idle && !manual_pending) { return; }
     if (active.phase == Phase::Idle) { active.phase=Phase::PeerResult; }
     const bool interrupted_handoff = active.phase == Phase::Switch;
-    const uint32_t elapsed = AP_HAL::millis() - active.started;
+    const uint32_t elapsed = (active.can_fault_code ? active.can_fault_at : AP_HAL::millis()) - active.started;
     const bool is_can = !strncmp(active.test,"can.",4);
     const auto *controller = is_can && active.channel>=1 && active.channel<=2 ? can[active.channel-1] : nullptr;
-    const uint32_t can_after = controller ? can[active.channel-1]->getErrorCount() : 0;
+    const uint32_t can_after = active.can_fault_code ? active.can_fault_errors :
+                               controller ? can[active.channel-1]->getErrorCount() : 0;
     const uint32_t can_delta = controller ? can_after-active.can_errors : 0;
+    char tester_trace[224]="null",dut_trace[224]="null",dut_rx[18]="null",dut_tx[18]="null";
+    if (controller && active.nonce) {
+        const auto trace=active.can_local_snapshotted ? active.can_local_trace : bench_can::snapshot(active.channel-1);
+        const bool silent=active.can_local_snapshotted ? active.can_silent : hal.gpio->read(69U+active.channel);
+        bench_can::report(tester_trace,sizeof(tester_trace),trace,silent);
+    }
+    if (active.can_peer_observed) {
+        snprintf(dut_rx,sizeof(dut_rx),"%lu",(unsigned long)active.can_peer_rx);
+        snprintf(dut_tx,sizeof(dut_tx),"%lu",(unsigned long)active.can_peer_tx);
+        if (active.can_peer_has_trace) { bench_can::report(dut_trace,sizeof(dut_trace),active.can_peer_trace,active.can_peer_silent); }
+    }
     stop_hardware();
     if (active.port && active.port!=control_port && !strncmp(active.test,"uart.",5)) {
         ports[active.port]->discard_input(); peer_parser[active.port].used=0;
     }
     manual_pending = !strcmp(state, "needs_action");
-    const char *stages[] = {"idle","identity","prepare","uart_receive","peer_result","pwm_guard","pwm_measure","can_echo","control_handoff"};
+    const char *stages[] = {"idle","identity","prepare","uart_receive","peer_result","pwm_guard","pwm_measure","can_echo","control_handoff","can_echo"};
     const char *direction = strstr(active.test, ".tx") ? "tester_to_dut" : strstr(active.test, ".rx") ? "dut_to_tester" :
                             !strncmp(active.test, "pwm.", 4) ? "dut_to_tester" : !strncmp(active.test, "rcin.", 5) ? "tester_to_dut" : "bidirectional";
     const Slave &slave = !strcmp(active.test, "i2c.j11") ? bench_i2c4 : bench_i2c2;
     const bool is_pwm = !strncmp(active.test, "pwm.", 4);
     const bool is_i2c = !strncmp(active.test, "i2c.", 4);
     const char *stage = !strcmp(active.test, "tester.usb") ? "usb_roundtrip" : stages[unsigned(active.phase)];
-    send_usb(3, "{\"event\":\"result\",\"test\":\"%s\",\"request_id\":%lu,\"state\":\"%s\",\"code\":%u,\"detail\":\"%s\",\"expected\":\"%s\",\"actual\":\"%s\",\"origin\":\"%s\",\"duration_ms\":%lu,\"stage\":\"%s\",\"direction\":\"%s\",\"evidence\":{\"nonce\":%lu,\"port\":%u,\"channel\":%u,\"control_uart\":%u,\"uart_bytes\":%lu,\"peer_ready\":%s,\"pwm_edges\":%lu,\"pwm_pulses\":%lu,\"i2c_addressed\":%lu,\"i2c_errors\":%lu,\"can_replies\":%lu,\"can_errors\":%lu,\"can_errors_before\":%lu,\"can_errors_after\":%lu,\"can_dut_rx\":%lu,\"can_dut_tx\":%lu}}",
+    send_usb(3, "{\"event\":\"result\",\"test\":\"%s\",\"request_id\":%lu,\"state\":\"%s\",\"code\":%u,\"detail\":\"%s\",\"expected\":\"%s\",\"actual\":\"%s\",\"origin\":\"%s\",\"duration_ms\":%lu,\"stage\":\"%s\",\"direction\":\"%s\",\"evidence\":{\"nonce\":%lu,\"port\":%u,\"channel\":%u,\"control_uart\":%u,\"uart_bytes\":%lu,\"peer_ready\":%s,\"pwm_edges\":%lu,\"pwm_pulses\":%lu,\"i2c_addressed\":%lu,\"i2c_errors\":%lu,\"can_replies\":%lu,\"can_errors\":%lu,\"can_errors_before\":%lu,\"can_errors_after\":%lu,\"can_dut_rx\":%s,\"can_dut_tx\":%s,\"can_dut_observed\":%s,\"can_tester_trace\":%s,\"can_dut_trace\":%s}}",
              active.test, (unsigned long)active.pc_id, state, code, detail, expected, actual, origin, (unsigned long)elapsed,
              stage, direction, (unsigned long)active.nonce, active.port, active.channel, control_port,
              (unsigned long)active.uart_bytes, active.peer_ready ? "true" : "false", (unsigned long)(is_pwm ? pwm.edges : 0), (unsigned long)(is_pwm ? pwm.pulses : 0),
              (unsigned long)(is_i2c ? slave.addressed : 0), (unsigned long)(is_i2c ? slave.errors : 0),
              (unsigned long)active.can_replies,(unsigned long)can_delta,(unsigned long)active.can_errors,(unsigned long)can_after,
-             (unsigned long)active.can_peer_rx,(unsigned long)active.can_peer_tx);
+             dut_rx,dut_tx,active.can_peer_observed?"true":"false",tester_trace,dut_trace);
     active.phase = Phase::Idle;
     if (interrupted_handoff) {
         // The DUT may already have moved, even if its acknowledgement never arrived.
@@ -228,6 +249,20 @@ void finish(const char *state, uint16_t code, const char *detail,
         memset(uart_good, 0, sizeof(uart_good));
     }
     if (!manual_pending && (active.nonce || interrupted_handoff)) { start_cleanup(); }
+}
+
+void can_fault(uint16_t code,const char *detail) {
+    active.can_local_trace=bench_can::snapshot(active.channel-1);
+    active.can_local_snapshotted=true;
+    active.can_silent=hal.gpio->read(69U+active.channel);
+    active.can_fault_errors=can[active.channel-1]->getErrorCount();
+    active.can_fault_at=AP_HAL::millis();
+    active.can_fault_code=code;
+    active.can_fault_detail=detail;
+    stop_hardware();
+    active.phase=Phase::CanObserve;
+    send_peer_at(control_port,"{\"id\":%lu,\"op\":\"can_observe\",\"nonce\":%lu}",
+                 (unsigned long)active.nonce,(unsigned long)active.nonce);
 }
 
 void discover() {
@@ -292,7 +327,9 @@ void begin_target() {
         if (!can[i] || ((!can[i]->is_initialized() || can[i]->is_busoff()) && !can[i]->init(500000))) {
             finish("failed", 2101, "Контроллер CAN тестера не инициализирован"); return;
         }
-        can[i]->clear_rx(); hal.gpio->write(70 + i, 0);
+        can[i]->clear_rx();
+        bench_can::arm(i);
+        hal.gpio->write(70 + i, 0);
         active.can_errors = can[i]->getErrorCount();
         active.nonce = next_id(); bench::put32(active.can_payload, active.nonce);
         bench::put32(active.can_payload + 4, active.nonce ^ 0xa55a3cc3U);
@@ -434,11 +471,25 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
         return;
     }
     if (parser.kind() != 3) { return; }
+    if (!strcmp(event,"can_observation") &&
+        (active.phase==Phase::CanEcho || active.phase==Phase::CanObserve) && fields.number("channel")==active.channel) {
+        uint32_t received=0,confirmed=0;
+        if(!fields.uint32("rx_frames",received) || !fields.uint32("tx_frames",confirmed) ||
+           !bench_can::decode(fields,active.can_peer_trace,active.can_peer_silent)) { return; }
+        active.can_peer_rx=received;
+        active.can_peer_tx=confirmed;
+        active.can_peer_observed=active.can_peer_has_trace=true;
+        if(active.phase==Phase::CanObserve) { finish("failed",active.can_fault_code,active.can_fault_detail); }
+        return;
+    }
     if (!strcmp(event,"can_result") && active.phase==Phase::CanEcho && fields.number("channel")==active.channel) {
         uint32_t received=0,confirmed=0,errors=0;
         if (!fields.uint32("rx_frames",received) || !fields.uint32("tx_frames",confirmed) || !fields.uint32("errors",errors)) return;
         if (errors) { finish("failed",2105,"Проверяемая плата сообщила об ошибках CAN"); return; }
-        if (received>=3 && confirmed>=3) { active.can_peer_clean=true; active.can_peer_rx=received; active.can_peer_tx=confirmed; }
+        if (received>=3 && confirmed>=3) {
+            active.can_peer_clean=active.can_peer_observed=true;
+            active.can_peer_rx=received; active.can_peer_tx=confirmed;
+        }
         return;
     }
     if (!strcmp(event, "flow_result") && strstr(active.test, ".flow") && active.phase == Phase::PeerResult) {
@@ -545,7 +596,7 @@ void command(const bench::Command &c) {
             pc_session = c.nonce;
             last_pc_run = 0;
         }
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.6\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.7\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -586,6 +637,10 @@ void command(const bench::Command &c) {
 void measurement() {
     const uint32_t now = AP_HAL::millis();
     if (active.phase == Phase::Idle) { return; }
+    if (active.phase == Phase::CanObserve) {
+        if (now-active.can_fault_at >= 200) { finish("failed",active.can_fault_code,active.can_fault_detail); }
+        return;
+    }
     if (now - active.started > active.deadline - active.started) {
         if (active.phase==Phase::CanEcho && active.can_replies>=3 && !active.can_peer_clean) {
             finish("blocked",1006,"CAN-ответы получены, но DUT не подтвердил завершение передачи и отсутствие ошибок","DUT RX/TX >=3; errors=0","CAN replies present; control evidence missing"); return;
@@ -641,20 +696,21 @@ void measurement() {
     }
     if (active.phase == Phase::CanEcho) {
         const unsigned i = active.channel - 1;
-        if (can[i]->is_busoff()) { finish("failed", 2102, "Контроллер CAN перешёл в bus-off"); return; }
-        if (can[i]->getErrorCount() != active.can_errors) { finish("failed", 2105, "Во время проверки CAN появились ошибки контроллера"); return; }
+        if (can[i]->is_busoff()) { can_fault(2102, "Контроллер CAN перешёл в bus-off"); return; }
+        if (can[i]->getErrorCount() != active.can_errors) { can_fault(2105, "Во время проверки CAN появились ошибки контроллера"); return; }
         AP_HAL::CANFrame tx(0x6a0 + i, active.can_payload, 8);
         bool read = true, write = true;
         can[i]->select(read, write, &tx, AP_HAL::micros64());
         if (now - active.next_can >= 100) {
-            can[i]->send(tx, AP_HAL::micros64()+50000, AP_HAL::CANIface::AbortOnError); active.next_can = now;
+            const int16_t rc=can[i]->send(tx, AP_HAL::micros64()+50000, AP_HAL::CANIface::AbortOnError);
+            bench_can::sent(i,write,rc); active.next_can = now;
         }
         for (unsigned budget = 0; budget < 16; budget++) {
             AP_HAL::CANFrame rx; uint64_t stamp = 0; AP_HAL::CANIface::CanIOFlags flags = 0;
             if (can[i]->receive(rx, stamp, flags) <= 0) { break; }
             if (rx.id == 0x6b0 + i && rx.dlc == 8 && !memcmp(rx.data, active.can_payload, 8)) {
                 if (can[i]->is_busoff() || can[i]->getErrorCount() != active.can_errors) {
-                    finish("failed", can[i]->is_busoff() ? 2102 : 2105, "CAN: ответ получен с ошибками контроллера"); break;
+                    can_fault(can[i]->is_busoff() ? 2102 : 2105, "CAN: ответ получен с ошибками контроллера"); return;
                 }
                 active.can_replies++;
             }
