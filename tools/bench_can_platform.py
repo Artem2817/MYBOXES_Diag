@@ -85,8 +85,127 @@ _H7_RAM_LAYOUT = b'''    constexpr uint32_t rx_elements = FDCAN_NUM_RXFIFO0_SIZE
 
 
 
+
+# Bench-only register recipe from the successful H743 Mini 1.2 RAM test.
+_CLASSIC_RAM_LAYOUT = b"""    constexpr uint32_t rx_elements = 3;
+    constexpr uint32_t tx_elements = 1;
+    constexpr uint32_t words_per_bus = (rx_elements + tx_elements) * FDCAN_FRAME_BUFFER_SIZE;
+    static_assert(2 * words_per_bus <= FDCAN_MESSAGE_RAM_WORDS, "Bench FDCAN RAM allocation");
+
+    const uint32_t offset = can_interfaces[self_index_] * words_per_bus * sizeof(uint32_t);
+    const uint32_t tx_offset = offset + rx_elements * FDCAN_FRAME_BUFFER_SIZE * sizeof(uint32_t);
+    MessageRam_.RxFIFO0SA = SRAMCAN_BASE + offset;
+    MessageRam_.TxFIFOQSA = SRAMCAN_BASE + tx_offset;
+    MessageRam_.EndAddress = SRAMCAN_BASE + offset + words_per_bus * sizeof(uint32_t);
+    can_->SIDFC = 0;
+    can_->XIDFC = 0;
+    can_->RXESC = 0;
+    can_->TXESC = 0;
+    can_->RXF0C = offset | (rx_elements << FDCAN_RXF0C_F0S_Pos);
+    can_->RXF1C = 0;
+    can_->TXBC = tx_offset | (tx_elements << FDCAN_TXBC_NDTB_Pos);
+    can_->TXEFC = 0;
+    auto *ram = reinterpret_cast<volatile uint32_t *>(MessageRam_.RxFIFO0SA);
+    for (uint32_t i=0; i<words_per_bus; i++) {
+        ram[i] = 0;
+    }
+    __DSB();
+"""
+
+_CLASSIC_CLOCK = b"""        // Only change the FDCAN mux. The rest of the board keeps its PLL clocks.
+        if (STM32_HSECLK != 8000000U || !(RCC->CR & RCC_CR_HSERDY)) {
+            return false;
+        }
+        RCC->D2CCIP1R &= ~RCC_D2CCIP1R_FDCANSEL;
+        // Match the RAM test's AF9 pad slew while preserving pin routing and pulls.
+        GPIOD->OSPEEDR |= 3U | (3U << 2);
+        GPIOB->OSPEEDR |= (3U << 10) | (3U << 12);
+        RCC->APB1HENR |= RCC_APB1HENR_FDCANEN;
+        (void)RCC->APB1HENR;
+        RCC->APB1HRSTR |= RCC_APB1HRSTR_FDCANRST;
+        (void)RCC->APB1HRSTR;
+        RCC->APB1HRSTR &= ~RCC_APB1HRSTR_FDCANRST;
+        if ((FDCAN_CCU->CCFG & FDCANCCU_CCFG_CDIV) != 0U) {
+            return false;
+        }"""
+
+_CLASSIC_TIMING = b"""    if (bitrate != 500000U) {
+        return false;
+    }
+    (void)fdbitrate;
+    _bitrate = bitrate;
+    _fdbitrate = 0;
+    can_->CCCR = FDCAN_CCCR_INIT | FDCAN_CCCR_CCE | FDCAN_CCCR_DAR;
+    can_->NBTP = (12U << FDCAN_NBTP_NTSEG1_Pos) | (1U << FDCAN_NBTP_NTSEG2_Pos);
+    can_->GFC = FDCAN_GFC_RRFE | FDCAN_GFC_RRFS;
+
+"""
+
+
+def _replace_once(source, old, new):
+    if source.count(old) != 1:
+        raise ValueError(f'Unexpected pinned FDCAN source near {old[:80]!r}')
+    return source.replace(old,new)
+
+
+def _replace_between(source, start, end, new):
+    if source.count(start) != 1:
+        raise ValueError(f'Unexpected pinned FDCAN interval start {start[:80]!r}')
+    pos = source.index(start)
+    stop = source.index(end,pos+len(start))
+    return source[:pos] + new + source[stop:]
+
+
+def _classic_can(source):
+    source = _replace_once(source, _H7_RAM_LAYOUT, _CLASSIC_RAM_LAYOUT)
+    source = _replace_once(source, b'#define FDCAN_FRAME_BUFFER_SIZE 18', b'#define FDCAN_FRAME_BUFFER_SIZE 4')
+    source = _replace_once(source, b'extern "C" bool mybox_can_active(uint8_t);',
+                           b'extern "C" bool mybox_can_active(uint8_t);\nextern "C" bool mybox_can_open_transceiver(uint8_t,uint32_t);')
+    source = _replace_between(source, b'        RCC->APB1HENR  |= RCC_APB1HENR_FDCANEN;',
+                              b'\n#endif', _CLASSIC_CLOCK)
+    source = _replace_between(source, b'    /*\n     * CAN timings for this bitrate',
+                              b'    //RX Config', _CLASSIC_TIMING)
+    source = _replace_between(source, b'#if HAL_CANFD_SUPPORTED\n    can_->CCCR |= FDCAN_CCCR_FDOE',
+                              b'    // finish initialisation here without filters',
+                              b'    if (!mybox_can_open_transceiver(self_index_,can_->CCCR)) { return false; }\n\n')
+    source = _replace_once(source, b'    if (frame.isErrorFrame() || (frame.dlc > 8 && !frame.isCanFDFrame()) ||\n        frame.dlc > 15) {',
+                           b'    if (frame.isErrorFrame() || frame.isCanFDFrame() || frame.dlc > 8) {')
+    source = _replace_between(source, b'        /*\n         * Seeking for an empty slot',
+                              b'        // Copy Frame to RAM', b"""        constexpr uint8_t index = 0;
+        if (can_->TXBRP & 1U) {
+            stats.tx_overflow++;
+            return 0;
+        }
+
+""")
+    source = _replace_between(source, b'        if (frame.isCanFDFrame()) {\n            buffer[1]',
+                              b'        // Write Frame to the message RAM',
+                              b'        pending_tx_[index].canfd_frame = false;\n\n')
+    source = _replace_once(source, b'        can_->TXBAR = (1 << index);',
+                           b'        __DSB();\n        can_->TXBAR = (1 << index);')
+    source = _replace_between(source, b'bool CANIface::canAcceptNewTxFrame() const',
+                              b'/**\n * Total number of hardware failures',
+                              b"""bool CANIface::canAcceptNewTxFrame() const
+{
+    return (can_->TXBC & FDCAN_TXBC_NDTB) != 0U && !(can_->TXBRP & 1U);
+}
+
+""")
+    source = _replace_once(source, b'    for (uint8_t i = 0; i < AP_HAL::CANFrame::dlcToDataLength(frame.dlc); i++) {',
+                           b'    const uint8_t bytes = MIN(8U,AP_HAL::CANFrame::dlcToDataLength(frame.dlc));\n'
+                           b'    for (uint8_t i=0; i<bytes; i++) {')
+    source = _replace_once(source, b'const uint32_t values[]={STM32_FDCANCLK,r->CCCR',
+                           b'const uint32_t clock = !(RCC->D2CCIP1R & RCC_D2CCIP1R_FDCANSEL) &&\n'
+                           b'                               (RCC->CR & RCC_CR_HSERDY) && !(FDCAN_CCU->CCFG & FDCANCCU_CCFG_CDIV)\n'
+                           b'                               ? STM32_HSECLK : 0U;\n'
+                           b'        const uint32_t values[]={clock,r->CCCR')
+    return _replace_once(source, b'        out[1]=r->TXBRP;\n    } else {',
+                         b'        out[1]=r->TXBRP;\n    } else if (phase==4) {\n'
+                         b'        out[0]=RCC->CR;\n        out[1]=RCC->D2CCIP1R;\n        out[2]=FDCAN_CCU->CCFG;\n    } else {')
+
+
 @contextmanager
-def bench_can_platform(checkout):
+def bench_can_platform(checkout, *, classic_hse=True):
     """Temporarily reuse H743 message RAM and observe the existing FDCAN error reads."""
     path = checkout / _PATH
     original = path.read_bytes()
@@ -126,6 +245,8 @@ def bench_can_platform(checkout):
 }
 
 void CANIface::pollErrorFlags()''')
+    if classic_hse:
+        patched = _classic_can(patched)
     path.write_bytes(patched)
     try:
         yield hashlib.sha256(patched).hexdigest()

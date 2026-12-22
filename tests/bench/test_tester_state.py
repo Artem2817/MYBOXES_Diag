@@ -24,7 +24,7 @@ def tester_binary(tmp_path_factory):
     return binary
 
 
-@pytest.mark.parametrize('point', ['before', 'after'])
+@pytest.mark.parametrize('point', ['before', 'after', 'dar'])
 def test_can2_early_failure_with_can1_control_and_peer_evidence(tester_binary, point):
     parser = Parser()
     frames = parser.feed(subprocess.check_output([str(tester_binary), f'can2_early_aggregate_{point}_send']))
@@ -40,9 +40,12 @@ def test_can2_early_failure_with_can1_control_and_peer_evidence(tester_binary, p
     assert evidence['can_tester_trace']['silent_pin'] == 0
     test = next(test for test in catalog('v2') if test.id == 'can.2')
     result = Result(**{key: can2[key] for key in ('state', 'code', 'origin', 'stage', 'evidence')})
-    actual = explain(test, result, 'v2')['actual']
-    assert '0 → 1' in actual and 'тестере: 0' in actual
-    if point == 'after':
+    diagnosis = explain(test, result, 'v2')
+    actual = diagnosis['actual']
+    assert ('0 → 0' if point == 'dar' else '0 → 1') in actual and 'тестере: 0' in actual
+    if point == 'dar':
+        assert 'отсутствие аппаратного ACK' in diagnosis['conclusion']
+    if point in ('after','dar'):
         assert evidence['can_tester_trace']['event']['lec'] == 3
         assert evidence['can_tester_trace']['event']['tec'] == 8
         assert evidence['can_tester_trace']['first_send'] == 1

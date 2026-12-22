@@ -606,7 +606,7 @@ void command(const bench::Command &c) {
             pc_session = c.nonce;
             last_pc_run = 0;
         }
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.9\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.10\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -707,10 +707,11 @@ void measurement() {
     if (active.phase == Phase::CanEcho) {
         const unsigned i = active.channel - 1;
         if (can[i]->is_busoff()) { can_fault(2102, "Контроллер CAN перешёл в bus-off"); return; }
-        if (can[i]->getErrorCount() != active.can_errors) { can_fault(2105, "Во время проверки CAN появились ошибки контроллера"); return; }
+        if (bench_can::observed_error(i) || can[i]->getErrorCount() != active.can_errors) { can_fault(2105, "Во время проверки CAN появились ошибки контроллера"); return; }
         AP_HAL::CANFrame tx(0x6a0 + i, active.can_payload, 8);
         bool read = true, write = true;
         can[i]->select(read, write, &tx, AP_HAL::micros64());
+        if (bench_can::observed_error(i)) { can_fault(2105, "Аппаратная ошибка FDCAN при опросе"); return; }
         if (now - active.next_can >= 100) {
             const int16_t rc=can[i]->send(tx, AP_HAL::micros64()+50000, AP_HAL::CANIface::AbortOnError);
             bench_can::sent(i,write,rc,tx.id,tx.dlc,AP_HAL::CANIface::AbortOnError); active.next_can = now;

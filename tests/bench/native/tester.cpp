@@ -72,8 +72,10 @@ int main(int argc,char **argv) {
  else if(!strcmp(s,"rcin_loss_valid")) {
   start("rcin.loss"); ack(); fake_ppm_frames=4; fake_ms+=500; measurement(); fake_ms+=150; peer_pass();
  } else if(!strcmp(s,"rcin_valid")) { start("rcin.ppm"); ack(); fake_ppm_frames=4; fake_ms+=100; peer_pass(); }
- else if(!strcmp(s,"can2_early_aggregate_after_send") || !strcmp(s,"can2_early_aggregate_before_send")) {
-  const bool after_send=!strcmp(s,"can2_early_aggregate_after_send");
+ else if(!strcmp(s,"can2_early_aggregate_after_send") || !strcmp(s,"can2_early_aggregate_before_send") ||
+         !strcmp(s,"can2_early_aggregate_dar_send")) {
+  const bool dar=!strcmp(s,"can2_early_aggregate_dar_send");
+  const bool after_send=dar || !strcmp(s,"can2_early_aggregate_after_send");
   control_port=after_send ? 1 : 5;
   start("can.1"); ack();
   for(unsigned i=0;i<4;i++) can[0]->rx.emplace_back(0x6b0,active.can_payload,8);
@@ -87,8 +89,8 @@ int main(int argc,char **argv) {
   measurement();
   if(!can[1]->sent.empty()) return 32;
   ack();
-  if(after_send) can[1]->error_on_send=true;
-  else can[1]->errors++;
+  if(after_send && !dar) can[1]->error_on_send=true;
+  if(!after_send) can[1]->errors++;
   measurement(); fake_ms++;
   if(after_send) {
    bench_can::tx_header(1,0x6a1U<<18,8U<<16);

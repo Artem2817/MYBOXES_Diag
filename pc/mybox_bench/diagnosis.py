@@ -92,6 +92,11 @@ def recorded_actual(test, result):
             if isinstance(trace, dict):
                 count = (trace.get('counters') or {}).get('hardware_fifo_frames', 'нет захвата')
                 parts.append(f'{label} · кадров из аппаратного FIFO: {count}.')
+                ready = trace.get('ready') or {}
+                proof = ready.get('backend_proof')
+                if proof:
+                    signature = 'подтверждены регистрами' if proof['ready_signature_match'] else 'есть расхождение регистров'
+                    parts.append(f'{label} · Classic CAN / HSE 8 МГц: {signature}.')
             else:
                 parts.append(f'{label} · аппаратная трасса не получена.')
     return ' '.join(parts)
@@ -238,7 +243,16 @@ def _interpret(test, result, profile, transfer, contract):
                           else 'Передача или ответ CAN не подтверждены.'),
                    2102: 'Обнаружено состояние bus-off.',
                    2103: 'Кадр текущего теста не соответствует заданию.',
-                   2105: 'Суммарный счётчик HAL вырос.'}[code]
+                   2105: 'Зафиксирована ошибка при проверке CAN.'}[code]
+        if code == 2105:
+            trace = evidence.get(f'can_{result.origin}_trace') or {}
+            event = trace.get('event')
+            if isinstance(event,dict) and event.get('lec') == 3:
+                summary = 'Контроллер FDCAN зафиксировал отсутствие аппаратного ACK.'
+            elif isinstance(event,dict):
+                summary = 'Контроллер FDCAN передал аппаратное событие. Код LEC указан в измерениях.'
+            elif evidence.get('can_errors'):
+                summary = 'Суммарный счётчик HAL вырос.'
         return (f'{summary} Источник: {side}.',
                 'Сумма включает события шины и операций TX/RX. Тип ошибки и причина требуют отдельного наблюдения.',
                 'Снимите первый кадр и его ACK на CANH/CANL одновременно на обоих концах выбранной шины.')

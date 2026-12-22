@@ -12,14 +12,14 @@ rx_count rx_ms rx_fifo rx_header0 rx_header1 software_rx software_verdict softwa
 ir_seen tx_complete tx_ms tx_bto
 error_polls first_error_ms PSR ECR error_ir error_txbrp cel_total
 final_ms final_gpio end_cccr end_ir end_txfqs end_txbrp end_txbto end_txbcf end_rxf0s end_rxf1s
-logical valid tx_header0 tx_header1 tx_header_valid
+logical valid tx_header0 tx_header1 tx_header_valid rcc_cr rcc_d2ccip1r ccu_ccfg init_exit_ms init_exit_gpio init_exit_cccr
 '''.split()
 
 _IR = ('RF0N RF0W RF0F RF0L RF1N RF1W RF1F RF1L HPM TC TCF TFE TEFN TEFW TEFF TEFL '
        'TSW MRAF TOO DRX BEC BEU ELO EP EW BO WDI PEA PED ARA').split()
 _LEC = ('без ошибки', 'stuff', 'form', 'ACK', 'bit 1', 'bit 0', 'CRC', 'нет нового события')
 _PHASES = {
-    'baseline': 'До подготовки', 'ready': 'Готовность и конфигурация', 'first_send': 'Первая попытка передачи',
+    'baseline': 'До подготовки', 'init_exit': 'Перед выходом из INIT', 'ready': 'Готовность и конфигурация', 'first_send': 'Первая попытка передачи',
     'first_fifo_rx': 'Первый кадр из аппаратного FIFO', 'first_tx_complete': 'Первая аппаратная передача TC',
     'first_error': 'Первая выборка ошибки', 'before_cleanup': 'Снимок перед очисткой',
 }
@@ -73,6 +73,12 @@ def _decoded(name, value):
         return {'extended_id_mask': f'0x{value & 0x1fffffff:08X}'}
     if name == 'TXBC':
         return _bits(value, start_words=(2, 14), NDTB=(16, 6), TFQS=(24, 6), TFQM=(30, 1))
+    if name == 'RCC_CR':
+        return _bits(value, HSEON=(16, 1), HSERDY=(17, 1))
+    if name == 'RCC_D2CCIP1R':
+        return _bits(value, FDCANSEL=(28, 2))
+    if name == 'FDCAN_CCU_CCFG':
+        return _bits(value, CDIV=(16, 4))
     return None
 
 
@@ -97,16 +103,37 @@ def _rx_frame(header0, header1):
 
 
 def decode_trace(encoded, role, profile, channel, nonce):
-    if not isinstance(encoded, str) or len(encoded) != len(_WORDS) * 16 // 3:
+    if not isinstance(encoded, str) or len(encoded) not in (336, len(_WORDS) * 16 // 3):
         return None
     try:
-        values = dict(zip(_WORDS, unpack(f'<{len(_WORDS)}I', b64decode(encoded, validate=True)), strict=True))
+        raw = b64decode(encoded, validate=True)
+        words = len(raw) // 4
+        values = dict(zip(_WORDS[:words], unpack(f'<{words}I',raw), strict=True))
     except (Error, ValueError, StructError):
         return None
     if values['schema'] != 1 or channel not in (1, 2) or values['logical'] != channel:
         return None
     v = values
     valid = v['valid']
+    clock_proof = None
+    init_exit = None
+    if valid & 16 and words == len(_WORDS):
+        expected_offset = (channel-1)*0x40
+        checked_init_exit = v['init_exit_ms'] != 0xffffffff
+        init_exit_verified = v['init_exit_gpio']==0 and v['init_exit_cccr']==0x43 if checked_init_exit else None
+        clock_proof = {
+            'backend': 'bench_classic_hse',
+            'ready_signature_match': bool(v['rcc_cr'] & (1<<17)) and not (v['rcc_d2ccip1r'] & (3<<28))
+                and not (v['ccu_ccfg'] & (15<<16)) and v['clock']==8000000
+                and v['CCCR']==0x40 and v['NBTP']==0xc01 and v['GFC']==3
+                and v['RXF0C']==(0x30000 | expected_offset) and v['TXBC']==(0x10030 | expected_offset)
+                and v['ready_gpio']==0 and init_exit_verified is not False,
+            'init_exit_verified':init_exit_verified,
+            'registers': _registers(v,[('RCC_CR','rcc_cr'),('RCC_D2CCIP1R','rcc_d2ccip1r'),('FDCAN_CCU_CCFG','ccu_ccfg')]),
+        }
+        if checked_init_exit:
+            init_exit = {'ms':v['init_exit_ms'],'gpio_silent':v['init_exit_gpio'],
+                         'registers':_registers(v,[('CCCR','init_exit_cccr')])}
     registers = lambda names, prefix='': _registers(v, [(name, prefix + name.lower()) for name in names.split()])
     clock = v['clock'] if valid & 2 else None
     timing = _bits(v['NBTP'], tseg1=(8, 8), tseg2=(0, 7), brp=(16, 9))
@@ -116,6 +143,8 @@ def decode_trace(encoded, role, profile, channel, nonce):
     ready = {'ms':v['ready_ms'], 'gpio_silent':v['ready_gpio'], 'clock_hz':clock, 'nominal_bitrate':nominal,
              'registers':_registers(v, [(name,name) for name in
                  'CCCR TEST NBTP DBTP GFC SIDFC XIDFC XIDAM IE RXF0C RXF1C TXBC'.split()]) if valid & 2 else None}
+    if clock_proof:
+        ready['backend_proof'] = clock_proof
     rc = v['send_result'] - (1 << 32) if v['send_result'] & (1 << 31) else v['send_result']
     send = {'ms':v['send_ms'], 'controller_result':rc, 'queued':rc==1, 'select_tx_available':bool(v['send_meta']&256),
             'id':f'0x{v["send_id"]:X}', 'DLC':v['send_meta']&15, 'hal_io_flags':v['send_meta']>>16,
@@ -131,7 +160,7 @@ def decode_trace(encoded, role, profile, channel, nonce):
     end = {'ms':v['final_ms'], 'gpio_silent':v['final_gpio'],
            'registers':registers('CCCR IR TXFQS TXBRP TXBTO TXBCF RXF0S RXF1S','end_') if valid & 4 else None}
     return {'schema':1, 'role':role, 'profile':profile, 'fdcan':channel, 'attempt_nonce':nonce,
-            'baseline':baseline, 'ready': ready if v['ready_ms'] != 0xffffffff else None,
+            'baseline':baseline, 'init_exit':init_exit, 'ready': ready if v['ready_ms'] != 0xffffffff else None,
             'first_send':send if v['sends'] else None, 'first_fifo_rx':first_fifo if v['rx_count'] else None,
             'first_tx_complete':tx if v['tx_complete'] else None, 'first_error':error if v['error_polls'] else None,
             'before_cleanup':end if v['final_ms'] != 0xffffffff else None,

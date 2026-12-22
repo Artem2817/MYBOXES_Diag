@@ -13,6 +13,7 @@ extern "C" void mybox_can_error(uint8_t, uint32_t, uint32_t, uint32_t, uint32_t)
 extern "C" void mybox_can_irq(uint8_t, uint32_t, uint32_t);
 extern "C" void mybox_can_rx(uint8_t, uint8_t, uint32_t, uint32_t);
 extern "C" void mybox_can_tx(uint8_t, uint32_t, uint32_t);
+extern "C" bool mybox_can_open_transceiver(uint8_t, uint32_t);
 
 namespace bench_can {
 
@@ -25,7 +26,7 @@ enum Word : unsigned {
     IrSeen, TxComplete, TxMs, TxBTO,
     ErrorPolls, FirstErrorMs, PSR, ECR, ErrorIR, ErrorTXBRP, CelTotal,
     FinalMs, FinalGpio, EndCCCR, EndIR, EndTXFQS, EndTXBRP, EndTXBTO, EndTXBCF, EndRXF0S, EndRXF1S,
-    Logical, Valid, TxHeader0, TxHeader1, TxHeaderValid, Words
+    Logical, Valid, TxHeader0, TxHeader1, TxHeaderValid, RccCr, RccD2ccip1r, CcuCcfg, InitExitMs, InitExitGpio, InitExitCCCR, Words
 };
 static_assert(Words % 3 == 0, "Complete base64 words");
 constexpr unsigned Encoded = Words * 16 / 3;
@@ -59,12 +60,23 @@ inline void arm(unsigned index, bool initialized = false, bool silent = false) {
     trace.word[Schema] = 1;
     trace.word[Logical] = index + 1;
     trace.word[BaselineGpio] = silent;
-    trace.word[ReadyMs] = trace.word[FinalMs] = Missing;
+    trace.word[ReadyMs] = trace.word[FinalMs] = trace.word[InitExitMs] = Missing;
     if (initialized) { sample(index,0,BaseCCCR); }
     chSysUnlock();
 }
 
 inline uint32_t elapsed(const Trace &trace) { return AP_HAL::millis() - trace.started; }
+
+inline void before_init_exit(unsigned index, uint32_t cccr, bool silent) {
+    chSysLock();
+    auto &trace = slot(index);
+    if (trace.recording) {
+        trace.word[InitExitMs] = elapsed(trace);
+        trace.word[InitExitGpio] = silent;
+        trace.word[InitExitCCCR] = cccr;
+    }
+    chSysUnlock();
+}
 
 inline void ready(unsigned index, bool silent) {
     chSysLock();
@@ -72,7 +84,15 @@ inline void ready(unsigned index, bool silent) {
     trace.word[ReadyMs] = elapsed(trace);
     trace.word[ReadyGpio] = silent;
     sample(index,1,Clock);
+    sample(index,4,RccCr);
     chSysUnlock();
+}
+
+inline bool observed_error(unsigned index) {
+    chSysLock();
+    const bool seen=slot(index).word[ErrorPolls]!=0;
+    chSysUnlock();
+    return seen;
 }
 
 inline bool active(unsigned index) { return index < 2 && slot(index).recording; }
@@ -261,4 +281,11 @@ inline bool decode(const bench::Fields &fields, Trace &trace, bool &silent_pin) 
     extern "C" void mybox_can_error(uint8_t i,uint32_t e,uint32_t p,uint32_t ir,uint32_t tx) { bench_can::error(i,e,p,ir,tx); } \
     extern "C" void mybox_can_irq(uint8_t i,uint32_t ir,uint32_t tx) { bench_can::irq(i,ir,tx); } \
     extern "C" void mybox_can_rx(uint8_t i,uint8_t fifo,uint32_t h0,uint32_t h1) { bench_can::fifo(i,fifo,h0,h1); } \
-    extern "C" void mybox_can_tx(uint8_t i,uint32_t h0,uint32_t h1) { bench_can::tx_header(i,h0,h1); }
+    extern "C" void mybox_can_tx(uint8_t i,uint32_t h0,uint32_t h1) { bench_can::tx_header(i,h0,h1); } \
+    extern "C" bool mybox_can_open_transceiver(uint8_t i,uint32_t cccr) { \
+        auto *gpio=AP_HAL::get_HAL().gpio; \
+        gpio->write(70+i,0); \
+        const bool silent=gpio->read(70+i); \
+        bench_can::before_init_exit(i,cccr,silent); \
+        return !silent; \
+    }

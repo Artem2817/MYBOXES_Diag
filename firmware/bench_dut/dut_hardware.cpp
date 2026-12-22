@@ -410,7 +410,7 @@ bool DutHardware::can_prepare(uint8_t channel,uint32_t baud) {
 uint16_t DutHardware::can_echo(uint8_t channel,uint32_t nonce) {
     const unsigned i=channel-1;
     if(can[i]->is_busoff()) return 2102;
-    if(can[i]->getErrorCount()!=can_errors[i]) return 2105;
+    if(bench_can::observed_error(i) || can[i]->getErrorCount()!=can_errors[i]) return 2105;
     for(unsigned n=0;n<16;n++) {
         AP_HAL::CANFrame rx; uint64_t stamp=0; AP_HAL::CANIface::CanIOFlags flags=0;
         if(can[i]->receive(rx,stamp,flags)<=0) break;
@@ -429,7 +429,7 @@ uint16_t DutHardware::can_echo(uint8_t channel,uint32_t nonce) {
         bench_can::sent(i,wr,send_status,tx.id,tx.dlc,AP_HAL::CANIface::AbortOnError|AP_HAL::CANIface::Loopback);
         if(send_status<0) return 2101;
         if(can[i]->is_busoff()) return 2102;
-        if(can[i]->getErrorCount()!=can_errors[i]) return 2105;
+        if(bench_can::observed_error(i) || can[i]->getErrorCount()!=can_errors[i]) return 2105;
     }
     return 0;
 }
