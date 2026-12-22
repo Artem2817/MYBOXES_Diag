@@ -8,3 +8,4 @@ firmware/bench_dut/vendor/tdk/** -text
 
 firmware/bench_dut/vendor/tdk70/** -text
 firmware/bench_dut/vendor/icm88-reference/** -text
+firmware/bench_shared/SEGGER_RTT* -text

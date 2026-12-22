@@ -6,7 +6,7 @@ import subprocess
 
 _PATH = 'libraries/AP_HAL_ChibiOS/CANFDIface.cpp'
 _HOOKS = b'''extern "C" bool mybox_can_active(uint8_t);
-extern "C" bool mybox_can_first_error(uint8_t);
+extern "C" bool mybox_can_need_psr(uint8_t,uint32_t,uint32_t);
 extern "C" void mybox_can_error(uint8_t,uint32_t,uint32_t,uint32_t,uint32_t);
 extern "C" void mybox_can_irq(uint8_t,uint32_t,uint32_t);
 extern "C" void mybox_can_rx(uint8_t,uint8_t,uint32_t,uint32_t);
@@ -28,12 +28,28 @@ extern "C" bool mybox_can_sample(uint8_t index,uint8_t phase,uint32_t *out)
     } else if (phase==2) {
         const uint32_t values[]={r->CCCR,r->IR,r->TXFQS,r->TXBRP,r->TXBTO,r->TXBCF,r->RXF0S,r->RXF1S};
         memcpy(out,values,sizeof(values));
+    } else if (phase==5) {
+        const uint32_t values[]={r->IR,r->TXBTO,r->TXBCF,r->TXBRP};
+        memcpy(out,values,sizeof(values));
     } else if (phase==3) {
         out[0]=r->TXFQS;
         out[1]=r->TXBRP;
     } else {
         return false;
     }
+    return true;
+}
+
+'''
+_GPIO = b'''extern "C" bool mybox_rtt_gpio(uint32_t *out);
+extern "C" bool mybox_rtt_gpio(uint32_t *out)
+{
+    const uint32_t values[]={GPIOB->MODER,GPIOB->AFRL,GPIOB->IDR,
+                            GPIOD->MODER,GPIOD->ODR,GPIOD->AFRL,GPIOD->IDR,
+                            GPIOA->MODER,GPIOA->ODR,GPIOA->IDR,
+                            RCC->CR,RCC->D2CCIP1R,
+                            (RCC->APB1HENR & RCC_APB1HENR_FDCANEN) ? FDCAN_CCU->CCFG : UINT32_MAX};
+    memcpy(out,values,sizeof(values));
     return true;
 }
 
@@ -48,9 +64,9 @@ _ERROR = b'''    const uint32_t observed_ecr = can_->ECR;
     if (cel != 0) {
         stats.ecr = can_->ECR;
         const bool trace_error = mybox_can_active(self_index_);
-        const bool trace_first = trace_error && mybox_can_first_error(self_index_);
-        const uint32_t observed_psr = trace_first ? can_->PSR : 0U;
-        const uint32_t observed_ir = trace_first ? can_->IR : 0U;
+        const uint32_t observed_ir = trace_error ? can_->IR : 0U;
+        const bool trace_first = trace_error && mybox_can_need_psr(self_index_,observed_ecr,observed_ir);
+        const uint32_t observed_psr = trace_first ? can_->PSR : UINT32_MAX;
         const uint32_t observed_pending = trace_first ? can_->TXBRP : 0U;'''
 _END = b'        }\n    }\n}\n\nvoid CANIface::pollErrorFlags()'
 
@@ -219,7 +235,7 @@ def bench_can_platform(checkout, *, classic_hse=True):
     patched = original[:start] + _H7_RAM_LAYOUT + original[end:]
     patched = patched.replace(_H7_LIMIT, b'#define FDCAN_MESSAGE_RAM_WORDS 2560U\n\n#elif defined(STM32G4)')
     patched = patched.replace(_IFACE_CONSTRUCTOR, b'    MessageRam_ = {};\n' + _IFACE_CONSTRUCTOR)
-    patched = patched.replace(marker, _HOOKS + marker)
+    patched = patched.replace(marker, _HOOKS + _GPIO + marker)
     patched = patched.replace(_IRQ, b'''    if (mybox_can_active(iface_index)) {
         const auto *r=CANIface::Can[iface_index];
         const uint32_t ir=r->IR;

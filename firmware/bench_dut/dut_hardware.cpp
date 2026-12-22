@@ -420,7 +420,8 @@ uint16_t DutHardware::can_echo(uint8_t channel,uint32_t nonce) {
         }
         const bool expected_id=rx.id==0x6a0+i;
         const bool match=expected_id && rx.dlc==8 && bench::get32(rx.data)==nonce && bench::get32(rx.data+4)==(nonce^0xa55a3cc3U);
-        bench_can::received(i,rx.id,match?1:expected_id?3:2);
+        bench_can::received(i,rx.id,match?1:expected_id?3:2,rx.dlc,
+                            rx.dlc>=4?bench::get32(rx.data):0,rx.dlc>=8?bench::get32(rx.data+4):0);
         if(!expected_id) continue;
         if(!match) return 2103;
         can_received[i]++;

@@ -1,3 +1,3 @@
 """MYBOX DIAG two-board bench. Protocol and legacy app are independent."""
 
-VERSION = '0.3.14'
+VERSION = '0.3.15'

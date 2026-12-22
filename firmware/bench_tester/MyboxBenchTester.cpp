@@ -229,6 +229,7 @@ void finish(const char *state, uint16_t code, const char *detail,
             if (active.can_peer_trace.word[bench_can::Schema]) { bench_can::encode(dut_log,active.can_peer_trace); }
         }
     }
+    if (is_can && active.channel>=1 && active.channel<=2) { bench_rtt::end(active.channel-1,code,detail); }
     stop_hardware();
     if (active.port && active.port!=control_port && !strncmp(active.test,"uart.",5)) {
         ports[active.port]->discard_input(); peer_parser[active.port].used=0;
@@ -259,6 +260,9 @@ void finish(const char *state, uint16_t code, const char *detail,
 }
 
 void can_fault(uint16_t code,const char *detail) {
+    bench_rtt::push(active.channel-1,bench_rtt::Fault,code,0,0,0,0,0,detail);
+    bench_rtt::poll_tx(active.channel-1);
+    bench_rtt::snapshot(active.channel-1,"fault before safety stop");
     active.can_silent=hal.gpio->read(69U+active.channel);
     active.can_local_trace=bench_can::finish(active.channel-1,active.can_silent);
     active.can_local_snapshotted=true;
@@ -330,6 +334,9 @@ void begin_target() {
         active.channel = atoi(active.test + 4);
         if (active.channel < 1 || active.channel > 2) { finish("blocked", 1001, "Неизвестный CAN"); return; }
         const unsigned i = active.channel - 1;
+        active.nonce = next_id();
+        bench_rtt::begin(i,active.nonce);
+        bench_rtt::snapshot(i,"baseline");
         bench_can::arm(i,can[i] && can[i]->is_initialized(),hal.gpio->read(70+i));
         if (!can[i]) { can[i] = new ChibiOS::CANIface(i); }
         if (!can[i] || ((!can[i]->is_initialized() || can[i]->is_busoff()) && !can[i]->init(500000))) {
@@ -339,7 +346,7 @@ void begin_target() {
         hal.gpio->write(70 + i, 0);
         bench_can::ready(i,hal.gpio->read(70+i));
         active.can_errors = can[i]->getErrorCount();
-        active.nonce = next_id(); bench::put32(active.can_payload, active.nonce);
+        bench::put32(active.can_payload, active.nonce);
         bench::put32(active.can_payload + 4, active.nonce ^ 0xa55a3cc3U);
         active.phase = Phase::Ready;
         send_peer_at(control_port, "{\"id\":%lu,\"op\":\"prepare_can\",\"channel\":%u,\"nonce\":%lu,\"baud\":500000}",
@@ -606,7 +613,7 @@ void command(const bench::Command &c) {
             pc_session = c.nonce;
             last_pc_run = 0;
         }
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.10\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.11\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -720,7 +727,8 @@ void measurement() {
             AP_HAL::CANFrame rx; uint64_t stamp = 0; AP_HAL::CANIface::CanIOFlags flags = 0;
             if (can[i]->receive(rx, stamp, flags) <= 0) { break; }
             const bool match=rx.id==0x6b0+i && rx.dlc==8 && !memcmp(rx.data,active.can_payload,8);
-            bench_can::received(i,rx.id,match?1:rx.id!=0x6b0+i?2:3);
+            bench_can::received(i,rx.id,match?1:rx.id!=0x6b0+i?2:3,rx.dlc,
+                                rx.dlc>=4?bench::get32(rx.data):0,rx.dlc>=8?bench::get32(rx.data+4):0);
             if (match) {
                 if (can[i]->is_busoff() || can[i]->getErrorCount() != active.can_errors) {
                     can_fault(can[i]->is_busoff() ? 2102 : 2105, "CAN: ответ получен с ошибками контроллера"); return;
@@ -749,6 +757,7 @@ void setup() {
     if (hal.util->get_system_id_unformatted(binary, size)) {
         for (unsigned i = 0; i < size && i < 24; i++) { snprintf(uid + i*2, sizeof(uid) - i*2, "%02X", binary[i]); }
     } else { strcpy(uid, "UID-unavailable"); }
+    bench_rtt::initialize("tester","0.3.11",uid,"v2_tester",MYBOX_BENCH_BUILD_ID);
     stop_hardware(); bench_i2c_start();
     last_pc = AP_HAL::millis();
     hal.scheduler->register_timer_process(FUNCTOR_BIND(&safety_timer, &SafetyTimer::tick, void));
@@ -818,6 +827,7 @@ void loop() {
                  (unsigned long)now, (unsigned long)usb_parser.errors, (unsigned long)dropped_tx, dut_connected ? "true" : "false");
     }
     hal.gpio->write(91, (now / 400U) & 1U);
+    bench_rtt::drain();
     hal.scheduler->delay_microseconds(500);
 }
 AP_HAL_MAIN();

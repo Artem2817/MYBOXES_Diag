@@ -1,3 +1,6 @@
 #!/usr/bin/env python3
 def build(bld):
-    bld.ap_example(use='ap')
+    config=bld.path.find_resource('bench_rtt_config.h').abspath()
+    bld.objects(name='bench-rtt-tester',use='ap',includes=['.'],source=['SEGGER_RTT.c'],
+                cflags=['-include',config])
+    bld.ap_example(use=['ap','bench-rtt-tester'],source=bld.path.ant_glob('*.cpp'))

@@ -1,0 +1,22 @@
+{
+  "package": "SEGGER Embedded Studio 8.30a",
+  "rtt_version": "7.50",
+  "files": [
+    {
+      "path": "SEGGER_RTT.c",
+      "sha256": "8e103bb5107a6eced8130c2af29fbf5ed29d79b3944f2c46433c421450184969",
+      "installed_source": "C:\\Program Files\\SEGGER\\SEGGER Embedded Studio 8.30a\\source\\RTT\\SEGGER_RTT.c"
+    },
+    {
+      "path": "SEGGER_RTT.h",
+      "sha256": "8ffe4cf2af56af9922e6c4370a588bd9f3b3092ec380fe0ee8912710901e7ef1",
+      "installed_source": "C:\\Program Files\\SEGGER\\SEGGER Embedded Studio 8.30a\\include\\RTT\\SEGGER_RTT.h"
+    },
+    {
+      "path": "SEGGER_RTT_Conf.h",
+      "sha256": "5f1b0078514f80b3b26568f8ce40f97de04c4c92dd79ee3ea212c2ad98a13b53",
+      "installed_source": "C:\\Program Files\\SEGGER\\SEGGER Embedded Studio 8.30a\\include\\RTT\\SEGGER_RTT_Conf.h"
+    }
+  ],
+  "license": "SEGGER redistribution condition retained in source and SEGGER_RTT_LICENSE.txt"
+}

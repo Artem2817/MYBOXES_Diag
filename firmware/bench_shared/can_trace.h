@@ -5,10 +5,11 @@
 #include <hal.h>
 #include <stdio.h>
 #include "fields.h"
+#include "bench_rtt.h"
 
 extern "C" bool mybox_can_sample(uint8_t, uint8_t, uint32_t *) __attribute__((weak));
 extern "C" bool mybox_can_active(uint8_t);
-extern "C" bool mybox_can_first_error(uint8_t);
+extern "C" bool mybox_can_need_psr(uint8_t,uint32_t,uint32_t);
 extern "C" void mybox_can_error(uint8_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern "C" void mybox_can_irq(uint8_t, uint32_t, uint32_t);
 extern "C" void mybox_can_rx(uint8_t, uint8_t, uint32_t, uint32_t);
@@ -69,6 +70,7 @@ inline uint32_t elapsed(const Trace &trace) { return AP_HAL::millis() - trace.st
 
 inline void before_init_exit(unsigned index, uint32_t cccr, bool silent) {
     chSysLock();
+    bench_rtt::push_locked(index,bench_rtt::InitExit,cccr,silent);
     auto &trace = slot(index);
     if (trace.recording) {
         trace.word[InitExitMs] = elapsed(trace);
@@ -86,6 +88,7 @@ inline void ready(unsigned index, bool silent) {
     sample(index,1,Clock);
     sample(index,4,RccCr);
     chSysUnlock();
+    bench_rtt::snapshot(index);
 }
 
 inline bool observed_error(unsigned index) {
@@ -99,6 +102,7 @@ inline bool active(unsigned index) { return index < 2 && slot(index).recording; 
 inline bool awaiting_event(unsigned index) { return active(index) && !slot(index).word[ErrorPolls]; }
 
 inline void error(unsigned index, uint32_t ecr, uint32_t psr, uint32_t ir, uint32_t pending) {
+    bench_rtt::error_locked(index,ecr,psr,ir,pending);
     auto &trace = slot(index);
     auto *w = trace.word;
     if (!w[ErrorPolls]++) {
@@ -117,6 +121,7 @@ inline void capture(unsigned index, uint32_t ecr, uint32_t psr) {
 }
 
 inline void irq(unsigned index, uint32_t ir, uint32_t completed) {
+    bench_rtt::push_locked(index,bench_rtt::HardwareIrq,ir,completed);
     auto &trace = slot(index);
     trace.word[IrSeen] |= ir;
     if ((ir & (1U << 9)) && !trace.word[TxComplete]++) {
@@ -126,6 +131,8 @@ inline void irq(unsigned index, uint32_t ir, uint32_t completed) {
 }
 
 inline void fifo(unsigned index, unsigned fifo_number, uint32_t header0, uint32_t header1) {
+    bench_rtt::push_locked(index,bench_rtt::FifoRx,fifo_number,header0,header1,
+                           header0&(1U<<30) ? header0&0x1fffffffU : (header0>>18)&0x7ffU,(header1>>16)&15U);
     auto &trace = slot(index);
     if (!trace.word[RxCount]++) {
         trace.word[RxMs] = elapsed(trace);
@@ -138,14 +145,16 @@ inline void fifo(unsigned index, unsigned fifo_number, uint32_t header0, uint32_
 inline void tx_header(unsigned index, uint32_t header0, uint32_t header1) {
     auto *w=slot(index).word;
     if (!w[TxHeaderValid]) {
+        bench_rtt::push_locked(index,bench_rtt::TxHeader,header0,header1);
         w[TxHeaderValid]=1;
         w[TxHeader0]=header0;
         w[TxHeader1]=header1;
     }
 }
 
-inline void received(unsigned index, uint32_t id, unsigned verdict) {
+inline void received(unsigned index, uint32_t id, unsigned verdict, unsigned dlc=0, uint32_t nonce=0, uint32_t check=0) {
     chSysLock();
+    bench_rtt::push_locked(index,bench_rtt::RxCheck,id,dlc,nonce,check,verdict);
     auto *w = slot(index).word;
     if (slot(index).recording && !w[SoftwareRx]++) {
         w[SoftwareVerdict] = verdict;
@@ -158,6 +167,7 @@ inline void sent(unsigned index, bool writable, int16_t rc, uint32_t id, unsigne
     chSysLock();
     auto &trace = slot(index);
     if (trace.recording && !trace.word[Sends]++) {
+        bench_rtt::push_locked(index,bench_rtt::Request,id,dlc,flags,writable,uint32_t(int32_t(rc)));
         trace.word[SendMs] = elapsed(trace);
         trace.word[SendId] = id;
         trace.word[SendMeta] = dlc | (unsigned(writable) << 8) | (flags << 16);
@@ -277,7 +287,7 @@ inline bool decode(const bench::Fields &fields, Trace &trace, bool &silent_pin) 
 // The driver calls these with its interrupt lock held.
 #define MYBOX_CAN_TRACE_HOOKS() \
     extern "C" bool mybox_can_active(uint8_t i) { return bench_can::active(i); } \
-    extern "C" bool mybox_can_first_error(uint8_t i) { return bench_can::awaiting_event(i); } \
+    extern "C" bool mybox_can_need_psr(uint8_t i,uint32_t e,uint32_t ir) { return bench_can::awaiting_event(i) || bench_rtt::needs_error_locked(i,e,ir); } \
     extern "C" void mybox_can_error(uint8_t i,uint32_t e,uint32_t p,uint32_t ir,uint32_t tx) { bench_can::error(i,e,p,ir,tx); } \
     extern "C" void mybox_can_irq(uint8_t i,uint32_t ir,uint32_t tx) { bench_can::irq(i,ir,tx); } \
     extern "C" void mybox_can_rx(uint8_t i,uint8_t fifo,uint32_t h0,uint32_t h1) { bench_can::fifo(i,fifo,h0,h1); } \

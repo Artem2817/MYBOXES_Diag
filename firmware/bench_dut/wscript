@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 def build(bld):
-    uses=['ap']
+    config=bld.path.find_resource('bench_rtt_config.h').abspath()
+    bld.objects(name='bench-rtt-dut',use='ap',includes=['.'],source=['SEGGER_RTT.c'],
+                cflags=['-include',config])
+    uses=['ap','bench-rtt-dut']
     if bld.env.BOARD == 'MBX_V2Vib_Dut':
         prefix=bld.path.find_resource('tdk70_prefix.h').abspath()
         bld.objects(name='tdk70-sdk', use='ap', includes=['.', 'vendor/tdk70'],

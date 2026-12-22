@@ -9,11 +9,12 @@ import shutil
 import subprocess
 import sys
 from bench_can_platform import bench_can_platform
+from bench_rtt_platform import bench_rtt_platform, verify_rtt_elf
 
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = 'd730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD = 'MBX_V2_Test'
-VERSION = '0.3.10'
+VERSION = '0.3.11'
 
 
 def main():
@@ -49,7 +50,7 @@ def main():
     env['PYTHONPATH'] = str(compatibility) + os.pathsep + env.get('PYTHONPATH', '')
     output = ROOT/'dist/firmware'
     output.mkdir(parents=True, exist_ok=True)
-    with bench_can_platform(checkout) as can_trace_hash, (output/'tester-build.log').open('w') as log:
+    with bench_can_platform(checkout) as can_trace_hash, bench_rtt_platform(checkout, hw/'hwdef.dat') as rtt_layout_hash, (output/'tester-build.log').open('w') as log:
         for command in [[sys.executable, 'waf', 'configure', '--board', BOARD, '--disable-scripting', '--consistent-build'],
                         [sys.executable, 'waf', '--targets', 'examples/MyboxBenchTester', '-j', str(args.jobs)]]:
             print(' '.join(command), flush=True)
@@ -74,7 +75,7 @@ def main():
     files = sorted(output.glob(stem+'*'))
     manifest = {'version': VERSION, 'role': 'tester', 'profile': 'v2_tester', 'protocol': 3,
                 'platform_commit': head, 'build_id': build_id, 'board_id': 1479, 'hardware_tested': False, 'attempt_sync': True,
-                'dut_images_built': False, 'application_address': '0x08020000', 'can_trace_driver_sha256': can_trace_hash,
+                'dut_images_built': False, 'application_address': '0x08020000', 'can_trace_driver_sha256': can_trace_hash, 'rtt_layout_sha256':rtt_layout_hash, 'rtt':verify_rtt_elf(elf),
                 'files': [{'name': p.name, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}
     (output/'tester-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     print(json.dumps(manifest, indent=2))

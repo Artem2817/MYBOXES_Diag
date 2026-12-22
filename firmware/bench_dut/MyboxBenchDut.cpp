@@ -73,8 +73,8 @@ void restore_flow() {
     palSetPadMode(GPIOD,4,PAL_MODE_ALTERNATE(7)); palSetPadMode(GPIOD,3,PAL_MODE_ALTERNATE(7));
     palSetPadMode(GPIOE,9,PAL_MODE_ALTERNATE(8)); palSetPadMode(GPIOE,10,PAL_MODE_ALTERNATE(8));
 }
-void stop() {
-    if (work.mode==Mode::Can) { bench_can::finish(work.channel-1,hal.gpio->read(69U+work.channel)); }
+void stop(const char *reason="cleanup",uint16_t code=0) {
+    if (work.mode==Mode::Can) { bench_rtt::end(work.channel-1,code,reason); bench_can::finish(work.channel-1,hal.gpio->read(69U+work.channel)); }
     hw.stop(); hw.cancel_job(); restore_flow();
     // Only the raw measurement port can contain an incomplete protocol fragment.
     // The control parser may already hold a following STOP after resynchronization.
@@ -82,13 +82,14 @@ void stop() {
     work=Work{};
 }
 void result(const char *state,uint16_t code,const char *detail,const char *expected="",const char *actual="",const char *extra="") {
+    if (work.mode==Mode::Can) { bench_rtt::end(work.channel-1,code,detail); }
     send(control,3,"{\"event\":\"peer_result\",\"uid\":\"%s\",\"id\":%lu,\"test\":\"%s\",\"state\":\"%s\",\"code\":%u,\"detail\":\"%s\",\"expected\":\"%s\",\"actual\":\"%s\"%s}",
          uid,(unsigned long)work.id,work.test,state,code,detail,expected,actual,extra);
     if(!strcmp(state,"needs_action")) { work.announced=true; return; }
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.10\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.11\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
@@ -227,7 +228,7 @@ void command(uint8_t port,const bench::Command &c) {
     if(last_attempt && int32_t(c.id-last_attempt)<=0) { return; }
     last_attempt=c.id;
     if(!strcmp(c.op,"stop")) {
-        stop();
+        stop("STOP command");
         stop_ack_id=c.id;
         stop_ack_port=port;
         return;
@@ -262,7 +263,13 @@ void command(uint8_t port,const bench::Command &c) {
         if(c.channel<1 || c.channel>profile::OUTPUTS || c.duration_ms<300 || c.duration_ms>2000) { ack(port,c.id,false,1001); stop(); return; }
         work.channel=c.channel; work.mode=Mode::Pwm; work.duration=c.duration_ms;
     } else if(!strcmp(c.op,"prepare_can")) {
-        if(c.channel<1 || c.channel>2 || c.baud!=500000 || !hw.can_prepare(c.channel,c.baud)) { ack(port,c.id,false,2101); stop(); return; }
+        if(c.channel<1 || c.channel>2 || c.baud!=500000) { ack(port,c.id,false,2101); stop(); return; }
+        bench_rtt::begin(c.channel-1,c.nonce);
+        bench_rtt::snapshot(c.channel-1,"baseline");
+        if(!hw.can_prepare(c.channel,c.baud)) {
+            bench_rtt::end(c.channel-1,2101,"CAN prepare failed");
+            ack(port,c.id,false,2101); stop(); return;
+        }
         work.channel=c.channel; work.mode=Mode::Can; snprintf(work.test,sizeof(work.test),"can.%u",unsigned(c.channel));
     } else if(!strcmp(c.op,"prepare_rcin")) {
         if(strcmp(c.test,"rcin.ppm") && strcmp(c.test,"rcin.loss")) { ack(port,c.id,false,9002); stop(); return; }
@@ -437,6 +444,7 @@ void setup() {
     uint8_t bytes[24]{}; uint8_t n=sizeof(bytes);
     if(hal.util->get_system_id_unformatted(bytes,n)) for(unsigned i=0;i<n && i<24;i++) snprintf(uid+2*i,sizeof(uid)-2*i,"%02X",bytes[i]);
     else strcpy(uid,"UID-unavailable");
+    bench_rtt::initialize("dut","0.3.11",uid,profile::NAME,MYBOX_DUT_BUILD_ID);
     hw.begin(); hw.stop();
     hal.scheduler->register_timer_process(FUNCTOR_BIND(&guard,&Guard::tick,void));
 }
@@ -446,7 +454,7 @@ void loop() {
         if(work.mode!=Mode::Idle) result("blocked",1005,"Воздействие остановлено независимой защитой связи");
         stop(); connected=false; control=5;
     }
-    if(connected && now-last_link>750) { stop(); connected=false; control=5; }
+    if(connected && now-last_link>750) { stop("control lease expired",1005); connected=false; control=5; }
     for(unsigned p=0;p<6;p++) {
         if(work.mode==Mode::UartRx && p==work.port) continue;
         for(unsigned budget=0;budget<512 && ports[p]->available();budget++) {
@@ -467,6 +475,7 @@ void loop() {
     // At most one sample frame per slot; acknowledgements and results always go first.
     if(connected && work.mode!=Mode::UartTx && now-streamed>=25) { streamed=now; telemetry(now); }
     if(work.mode!=Mode::Manual) hal.gpio->write(91,(now/400)&1U);
+    bench_rtt::drain();
     hal.scheduler->delay_microseconds(500);
 }
 AP_HAL_MAIN();
