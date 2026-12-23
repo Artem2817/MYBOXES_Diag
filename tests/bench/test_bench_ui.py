@@ -33,6 +33,110 @@ def identify(win):
     win.on_frame(Frame(3, 1, 0, {'event': 'dut_info', 'info': {'role': 'dut', 'uid': 'DUT-FIXTURE', 'profile': 'v2', 'protocol':3, 'version':DUT_VERSION, 'can_evidence':True, 'attempt_sync': True}}))
 
 
+def edit_connected_dialog(window,monkeypatch,expected,changes=None,accept=True):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QCheckBox,QDialogButtonBox
+    monkeypatch.setattr(window,'ask_setup',gui.Window.ask_setup.__get__(window))
+    errors=[]
+    def interact():
+        dialog=QApplication.activeModalWidget()
+        try:
+            assert dialog is not None
+            boxes={key:dialog.findChild(QCheckBox,'setup_'+key) for key in expected}
+            assert all(boxes[key].isChecked()==value for key,value in expected.items())
+            assert dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).text()=='Сохранить'
+            for key,value in (changes or {}).items():boxes[key].setChecked(value)
+            if accept:dialog.accept()
+            else:dialog.reject()
+        except BaseException as error:
+            errors.append(error)
+            if dialog:dialog.reject()
+    QTimer.singleShot(0,interact)
+    window.setup_button.click()
+    if errors:raise errors[0]
+
+
+def test_connected_dialog_reopens_current_values_cancel_and_save_do_not_start_or_clear(window,monkeypatch):
+    identify(window)
+    setup={'sd':False,'pwm':True,'rcin':False,'all_i2c':True,'i2c4_scl_confirmed':True}
+    window.session.setup=dict(setup)
+    window.session.set_result('sd.rw','skipped',detail='microSD отсутствует',evidence={'not_connected':True})
+    window.tabs.setCurrentIndex(0)
+    row=list(window.session.by_id).index('sd.rw');window.table.selectRow(row)
+    window.refresh_results()
+    before=window.session.report();sent=[]
+    window.cycle.send=lambda *a,**k:sent.append((a,k)) or 1
+    edit_connected_dialog(window,monkeypatch,setup,{'sd':True},accept=False)
+    assert window.session.report()==before
+    assert window.selected_id()=='sd.rw' and window.tabs.currentIndex()==0
+    edit_connected_dialog(window,monkeypatch,setup,{'sd':True})
+    updated={**setup,'sd':True}
+    assert window.session.setup==updated and not sent and not window.cycle.busy
+    assert window.session.report()['results']==before['results']
+    assert window.selected_id()=='sd.rw' and window.tabs.currentIndex()==0
+    assert window.board_view.drawing._states['sd']=='neutral'
+    changes=[e for e in window.session.events if e['event']=='setup_changed']
+    assert len(changes)==1 and changes[0]['before']==setup and changes[0]['after']==updated
+    edit_connected_dialog(window,monkeypatch,updated)
+    assert len([e for e in window.session.events if e['event']=='setup_changed'])==1
+    window.repeat()
+    assert window.cycle.current=='sd.rw' and window.session.results['sd.rw'].state=='running'
+    assert len(sent)==1 and sent[0][1]['test']=='sd.rw'
+    assert any(e['event']=='result' and e.get('test')=='sd.rw' and e.get('state')=='skipped' for e in window.session.events)
+    assert 'setup_changed' in window.session.html_report()
+
+
+def test_busy_connection_edits_are_pending_through_entire_queue_and_apply_to_next_single_run(window,monkeypatch):
+    identify(window)
+    old={'sd':False,'pwm':False,'rcin':False,'all_i2c':True,'i2c4_scl_confirmed':False}
+    new={'sd':True,'pwm':True,'rcin':True,'all_i2c':False,'i2c4_scl_confirmed':True}
+    window.session.setup=dict(old);sent=[]
+    window.cycle.send=lambda op,**fields:sent.append((op,fields)) or len(sent)
+    window.cycle.start(['can.1','sd.rw','pwm.1','rcin.ppm','i2c.j5','i2c.j4'])
+    assert window.cycle.current=='can.1' and window.setup_button.isEnabled()
+    edit_connected_dialog(window,monkeypatch,old,new)
+    assert window.session.setup==old and window.pending_setup==new
+    assert window.cycle.current=='can.1' and len(sent)==1
+    edit_connected_dialog(window,monkeypatch,new,{'sd':False},accept=False)
+    assert window.pending_setup==new and window.session.setup==old
+    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'can.1','request_id':1,'state':'passed'}))
+    assert window.cycle.current=='i2c.j5' and not window.cycle.waiting_manual
+    for key in ('sd.rw','pwm.1','rcin.ppm'):
+        assert window.session.results[key].evidence=={'not_connected':True}
+    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j5','request_id':2,'state':'passed'}))
+    assert window.session.results['i2c.j5'].evidence['shared_i2c2'] is True
+    assert window.session.results['i2c.j4'].evidence=={'shared_i2c2':True}
+    assert not window.cycle.busy and window.session.setup==old
+    window.begin_selected('sd.rw')
+    assert window.pending_setup is None and window.session.setup==new
+    assert window.cycle.current=='sd.rw' and sent[-1][1]['test']=='sd.rw'
+    assert window.session.results['pwm.1'].state=='skipped'
+
+
+def test_full_start_uses_current_saved_connection_values(window,monkeypatch):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QCheckBox
+    identify(window)
+    saved={'sd':True,'pwm':False,'rcin':False,'all_i2c':True,'i2c4_scl_confirmed':True}
+    window.pending_setup=dict(saved)
+    monkeypatch.setattr(window,'ask_setup',gui.Window.ask_setup.__get__(window))
+    sent=[];errors=[]
+    window.cycle.send=lambda op,**fields:sent.append((op,fields)) or len(sent)
+    def accept():
+        dialog=QApplication.activeModalWidget()
+        try:
+            assert all(dialog.findChild(QCheckBox,'setup_'+key).isChecked()==value for key,value in saved.items())
+            dialog.accept()
+        except BaseException as error:
+            errors.append(error);dialog.reject()
+    QTimer.singleShot(0,accept);window.start()
+    if errors:raise errors[0]
+    assert window.session.setup==saved and window.pending_setup is None
+    assert window.cycle.full_run and window.cycle.current=='dut.identity'
+    assert 'sd.rw' in window.cycle.queue
+    assert any(e['event']=='operator_setup' and e['i2c4_scl_confirmed'] for e in window.session.events)
+
+
 def test_no_equipment_never_starts_or_shows_green(window):
     assert not window.start_button.isEnabled()
     assert all(r.state in ('not_tested', 'unavailable') for r in window.session.results.values())

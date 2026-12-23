@@ -135,6 +135,7 @@ class Window(QMainWindow):
         self.connected_at = 0
         self.last_ui = 0
         self.run_in_progress = False
+        self.pending_setup = None
         self.focused_test = None
         self.last_report = None
         self.last_sensor_counts = {}
@@ -220,6 +221,10 @@ class Window(QMainWindow):
         self.readiness_label = QLabel()
         self.readiness_label.setWordWrap(True)
         ready_row.addWidget(self.readiness_label, 1)
+        self.setup_button = QPushButton('Что подключено')
+        self.setup_button.setToolTip('Изменить условия следующих запусков; текущий прогон продолжится с прежними условиями.')
+        self.setup_button.clicked.connect(self.edit_setup)
+        ready_row.addWidget(self.setup_button)
         self.prepare_button = QPushButton('Подготовка и подключение')
         self.prepare_button.clicked.connect(lambda: self.tabs.setCurrentWidget(self.instructions))
         ready_row.addWidget(self.prepare_button)
@@ -490,6 +495,7 @@ class Window(QMainWindow):
         profile = self.profile_box.currentData()
         if self.cycle.busy or profile not in RUN_PROFILES:
             return
+        self.pending_setup = None
         self.session.dut = None
         self.session.configure(profile)
         self.setWindowTitle(f'MYBOX DIAG {VERSION} · {TESTER_LABEL} · {PROFILES[profile]}')
@@ -665,6 +671,7 @@ class Window(QMainWindow):
             return
         self.session.configure(self.session.profile, keep_dut=True)
         self.session.setup = setup
+        self.pending_setup = None
         self.session.log('operator_setup', **setup)
         self.clear_charts()
         self.last_sensor_counts.clear()
@@ -674,11 +681,31 @@ class Window(QMainWindow):
         self.run_in_progress = True
         self.cycle.start()
 
-    def ask_setup(self):
+    def edit_setup(self):
+        setup = self.ask_setup(start_run=False)
+        if setup is None:
+            return
+        before = self.pending_setup if self.pending_setup is not None else self.session.setup
+        if setup == before:
+            return
+        self.session.log('setup_changed', before=dict(before), after=dict(setup),
+                         applies_to='next_run', active_setup=dict(self.session.setup), busy=self.cycle.busy)
+        if self.cycle.busy:
+            self.pending_setup = dict(setup)
+        else:
+            self.session.setup = dict(setup)
+            self.pending_setup = None
+        self.log('Условия подключения сохранены для следующих запусков. Текущие результаты не изменены.')
+
+    def ask_setup(self, *, start_run=True):
         dialog = QDialog(self)
         dialog.setWindowTitle('Что подключено к стенду')
         layout = QVBoxLayout(dialog)
-        prompt = QLabel('Отметьте то, что подключено сейчас.')
+        prompt = QLabel('Отметьте то, что подключено сейчас.' if start_run else
+                        'Сохранить выбор для следующих запусков. Текущий прогон продолжится с прежними условиями; '
+                        'уже записанные результаты не изменятся.' if self.cycle.busy else
+                        'Сохранить выбор для следующих запусков. Проверки не запускаются, прежние результаты сохраняются.')
+        prompt.setWordWrap(True)
         layout.addWidget(prompt)
         entries = [('sd', 'microSD вставлена в проверяемую плату'),
                    ('pwm', 'Гребёнки PWM соединены косой'),
@@ -687,13 +714,15 @@ class Window(QMainWindow):
             entries.append(('all_i2c', 'Подключены все внешние I²C, включая оба выхода общей шины I²C2'))
             entries.append(('i2c4_scl_confirmed', 'На GPS2 I²C4 подтверждена подтяжка SCL на обеих платах'))
         boxes = {}
+        current = self.pending_setup if self.pending_setup is not None else self.session.setup
         for key, title in entries:
             box = QCheckBox(title)
-            box.setChecked(key != 'i2c4_scl_confirmed' and self.session.setup.get(key) is True)
+            box.setObjectName('setup_' + key)
+            box.setChecked(current.get(key) is True)
             boxes[key] = box
             layout.addWidget(box)
         actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        actions.button(QDialogButtonBox.StandardButton.Ok).setText('Начать прогон')
+        actions.button(QDialogButtonBox.StandardButton.Ok).setText('Начать прогон' if start_run else 'Сохранить')
         actions.button(QDialogButtonBox.StandardButton.Cancel).setText('Отмена')
         actions.accepted.connect(dialog.accept)
         actions.rejected.connect(dialog.reject)
@@ -706,6 +735,10 @@ class Window(QMainWindow):
             self.begin_selected(selected)
 
     def begin_selected(self, selected):
+        if self.pending_setup is not None:
+            self.session.setup = self.pending_setup
+            self.pending_setup = None
+            self.session.log('operator_setup', **self.session.setup)
         self.run_in_progress = True
         self.focused_test = None
         self.cycle.start([selected])
