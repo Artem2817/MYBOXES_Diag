@@ -29,6 +29,7 @@ def test_every_code_has_a_distinguishing_check_or_unknown_fallback(code):
     result = Result(state='failed', code=code, detail='Первичные данные', stage='prepare')
     info = explain(test, result, 'v2')
     assert info['expected'] and info['distinguish'] and info['conclusion']
+    assert 3 <= len(info['checks']) <= 5
     assert info['observed'] == 'Первичные данные' and info['stage'] == 'prepare'
     if code == 8999:
         assert 'Неизвестный' in info['summary']
@@ -98,3 +99,44 @@ def test_gps2_i2c_failure_keeps_observation_and_manufacturer_note():
     assert info['node'] == 'GPS2 — шина I²C'
     assert 'I²C4 в этой ревизии не работает' in info['checks'][0]
     assert info['observed'] == result.detail
+
+
+@pytest.mark.parametrize('key,code,stage,required,absent', [
+    ('can.2',2105,'can_echo',['CAN2','SILENT','60 Ом','питание','пайку','замена','Перемещение отказа'],['IC6']),
+    ('can.2',2101,'prepare',['инициализации','не обоснованы'],['замена — обоснованный']),
+    ('can.1',2104,'prepare',['SILENT','не обоснованы'],['осмотрите выводы']),
+    ('can.2',1006,'prepare',['служебную связь','ID','не обоснованы'],['осмотрите выводы']),
+    ('uart.j7.rx',2001,'uart_receive',['Telem1 / Ser1','TX → RX','служебный','резисторы/защиту','схеме'],[]),
+    ('i2c.j11',2201,'i2c_echo',['R20','10 кОм','Mini 1.3','подтяжек'],[]),
+    ('sd.rw',3301,'prepare',['пропуск','не установлена'],['пайку']),
+    ('sd.rw',3304,'sd_read',['картой','питание слота','пайку','не IMU'],[]),
+    ('imu.0.stream',3003,'sensor',['замороженные','питание','CS','замену'],[]),
+    ('baro.0.stream',3007,'sensor',['воздуха','давление','свежесть'],[]),
+    ('heater.warmup',3103,'heater',['охлаждения','защиту не обходите','OFF'],[]),
+    ('heater.current',3105,'heater',['IMU0','температурном запрете','не считаются'],[]),
+    ('stress.combined',2502,'telemetry',['сырой код','калибровки','амперы не определены'],[]),
+    ('stress.combined',3402,'power',['отключите питание','полярность','локализованный'],[]),
+    ('ram.scratch',3702,'ram',['выделенная область','образа','не обоснована'],[]),
+    ('rcin.ppm',2401,'rcin',['Тестер → полётник','протокол','пропуск'],[]),
+    ('osd.video',0,'manual',['Камера → CAM','обвязки'],[]),
+    ('led.visual',3501,'manual',['LED','полярность','резистор'],[]),
+    ('safety.button',3503,'manual',['кнопку и LED','нажатии','пропуск'],[]),
+    ('buzzer.audio',3502,'manual',['зуммер','полярность','пропуск'],[]),
+    ('usb.dut',3601,'usb',['линиями данных','DFU','обвязку'],[]),
+    ('swd.external',3603,'swd',['SWDIO','защиту','не меняйте'],[]),
+])
+def test_repair_steps_distinguish_preparation_software_and_local_hardware(key,code,stage,required,absent):
+    test=next(t for t in catalog('v2') if t.id==key)
+    result=Result(state='manual_failed' if not code else 'failed',code=code,stage=stage)
+    info=explain(test,result,'v2')
+    text=' '.join(info['checks'])
+    assert 3 <= len(info['checks']) <= 5
+    assert all(word in text for word in required), text
+    assert all(word not in text for word in absent), text
+
+
+def test_every_module_has_advice_but_non_failures_and_optional_skips_never_recommend_repair():
+    for test in catalog('v2'):
+        assert 3 <= len(explain(test,Result(state='manual_failed'), 'v2')['checks']) <= 5
+        for state in ('passed','manual_passed','skipped','unavailable','not_tested','running','needs_action'):
+            assert explain(test,Result(state=state,evidence={'optional_not_run':test.optional}),'v2')['checks']==[]

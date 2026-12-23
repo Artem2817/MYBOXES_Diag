@@ -117,7 +117,7 @@ class _BoardDrawing(QWidget):
             if site.key not in regions:
                 continue
             region = self._art_path(rect, regions[site.key])
-            self._hits.append((region.boundingRect(), site))
+            self._hits.append((region, site))
             state = self._states.get(site.key, 'neutral')
             focused = site.key == self._chosen or site.key in self._active
             if state == 'neutral' and not focused:
@@ -243,7 +243,8 @@ class _BoardDrawing(QWidget):
 
     def _at(self, position):
         if self._artwork() is not None:
-            hits = [(shape.width() * shape.height(), site) for shape, site in self._hits if shape.contains(position)]
+            hits = [(shape.boundingRect().width() * shape.boundingRect().height(), site)
+                    for shape, site in self._hits if shape.contains(position)]
             return min(hits, key=lambda hit: hit[0])[1] if hits else None
         return next((site for shape, site in reversed(self._hits) if shape.contains(position)), None)
 
@@ -456,6 +457,15 @@ class BoardView(QWidget):
                 keys = tuple(key for key in keys if key == 'sd')
         return tuple((face, key) for key in keys for face, nodes in self._views().items()
                      if any(node.key == key for node in nodes))
+
+    def has_test_location(self, test):
+        """Whether the current board view can locate this selected check."""
+        return bool(self._locations(test))
+
+    def show_test_location(self, test):
+        self._follow(test)
+        self._draw()
+        return self.has_test_location(test)
 
     def _follow(self, test, *, choose_board=True):
         scope = test_scope(test)

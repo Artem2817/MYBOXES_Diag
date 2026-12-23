@@ -39,6 +39,77 @@ def test_no_equipment_never_starts_or_shows_green(window):
     assert all(label.text() == '— В' for label in window.adc_labels.values())
 
 
+@pytest.mark.parametrize('optional,key', [(False,'can.2'),(True,'heater.current')])
+def test_row_mouse_and_keyboard_only_select_while_explicit_button_opens_correct_board(window,optional,key):
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt
+    identify(window)
+    sent=[]
+    window.cycle.send=lambda *a,**k:sent.append((a,k)) or 1
+    if optional: window.optional_button.click()
+    window.tabs.setCurrentIndex(0)
+    window.show(); QApplication.processEvents()
+    row=list(window.session.by_id).index(key)
+    window.table.scrollToItem(window.table.item(row,0)); QApplication.processEvents()
+    point=window.table.visualItemRect(window.table.item(row,0)).center()
+    QTest.mouseClick(window.table.viewport(),Qt.MouseButton.LeftButton,pos=point)
+    assert window.tabs.currentIndex()==0 and window.selected_id()==key
+    QTest.keyClick(window.table,Qt.Key.Key_Down)
+    assert window.tabs.currentIndex()==0 and window.selected_id()!=key
+    window.table.selectRow(row)
+    assert window.board_button.isEnabled() and window.tabs.currentIndex()==0
+    window.board_button.click()  # clicked(False) must not select row zero.
+    assert window.tabs.currentWidget() is window.board_view
+    assert window.board_view._focus==key and not window.board_view._show_unmapped
+    assert window.board_view._location in ('can2','can2_transceiver') if not optional else window.board_view._location.startswith('heater.')
+    assert not sent and not window.cycle.busy
+
+
+def test_board_button_disabled_for_unmapped_sensor(window):
+    window.profile_box.setCurrentIndex(window.profile_box.findData('v2_vib'))
+    window.tabs.setCurrentIndex(0)
+    window.table.selectRow(list(window.session.by_id).index('imu.1.identity'))
+    assert not window.board_button.isEnabled()
+    assert 'не подтверждено' in window.board_button.toolTip()
+    window.open_check_on_board(False)
+    assert window.tabs.currentIndex()==0
+
+
+def test_optional_label_tracks_programmatic_changes_without_navigating_away_from_board(window):
+    window.tabs.setCurrentWidget(window.board_view)
+    window.select_board_test('safety.button')
+    assert window.tabs.currentWidget() is window.board_view
+    assert window.optional_button.isChecked() and window.optional_button.text()=='К основным проверкам'
+    assert window.selected_id()=='safety.button'
+    window.select_board_test('can.2')
+    assert window.tabs.currentWidget() is window.board_view
+    assert not window.optional_button.isChecked() and window.optional_button.text()=='Необязательные проверки'
+    window.optional_button.click()
+    assert window.optional_button.text()=='К основным проверкам'
+    assert all(window.table.isRowHidden(i)!=test.optional for i,test in enumerate(window.session.tests))
+    window.profile_box.setCurrentIndex(window.profile_box.findData('v2_vib'))
+    assert window.optional_button.text()=='К основным проверкам'
+    window.optional_button.click()
+    assert window.optional_button.text()=='Необязательные проверки'
+    assert all(window.table.isRowHidden(i)==test.optional for i,test in enumerate(window.session.tests))
+
+
+def test_rotated_can_hit_region_contains_pins_but_excludes_bounding_box_corner(window):
+    from PySide6.QtCore import QPointF
+    window.select_board_test('can.2'); window.open_check_on_board(False)
+    window.show(); QApplication.processEvents()
+    view=window.board_view
+    view._select_location('can2_transceiver'); QApplication.processEvents()
+    drawing=view.drawing
+    path,site=next((path,site) for path,site in drawing._hits if site.key=='can2_transceiver')
+    assert drawing._at(path.boundingRect().center()).key=='can2_transceiver'
+    # A rotated SOIC is not selectable in the empty corner of its rectangular bounds.
+    corner=path.boundingRect().topLeft()+QPointF(1,1)
+    assert not path.contains(corner)
+    hit=drawing._at(corner)
+    assert hit is None or hit.key!='can2_transceiver'
+
+
 def test_adc_is_live_voltage_only_and_other_device_data_is_ignored(window):
     identify(window)
     window.on_frame(Frame(4, 2, 0, {'source': 'dut', 'dut_uid': 'OTHER', 'sensor': 'adc.voltage', 'adc_voltage_v': 2.5}))
@@ -274,6 +345,29 @@ def test_error_card_and_saved_report_identify_connector_and_recovery(window):
     assert report['diagnostics']['uart.j7.rx']['node'].startswith('Telem1 / Ser1')
     assert report['results']['uart.j7.rx']['direction'] == 'dut_to_tester'
     assert 'контакт 2' in (window.last_report/'report.html').read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('key,code,stage', [('can.2',2105,'can_echo'),('uart.j7.rx',2001,'uart_receive'),('can.2',1006,'prepare')])
+def test_repair_steps_survive_gui_save_html_and_reopening_without_changing_observation(window,key,code,stage):
+    import json
+    from mybox_bench.diagnosis import explain
+    from mybox_bench.session import Session
+    window.session.set_result(key,'failed',code,'Исходное наблюдение <не менять>',stage=stage)
+    window.table.selectRow(list(window.session.by_id).index(key))
+    window.refresh_results()
+    expected=explain(window.session.by_id[key],window.session.results[key],'v2')['checks']
+    assert all(step in window.detail.toPlainText() for step in expected)
+    window.save_report()
+    data=json.loads((window.last_report/'report.json').read_text(encoding='utf-8'))
+    assert data['diagnostics'][key]['checks']==expected
+    assert data['results'][key]['detail']=='Исходное наблюдение <не менять>'
+    html=(window.last_report/'report.html').read_text(encoding='utf-8')
+    from html import escape
+    assert all(escape(step) in html for step in expected)
+    assert '&lt;не менять&gt;' in html
+    reopened=Session.from_report(data)
+    assert reopened.report()['results']==data['results']
+    assert reopened.report()['diagnostics'][key]['checks']==expected
 
 
 def test_long_error_card_keeps_scroll_across_polls_and_result_updates(window):

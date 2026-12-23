@@ -239,6 +239,7 @@ class Window(QMainWindow):
         self.optional_button.setCheckable(True)
         self.optional_button.setToolTip('Открыть проверки для отдельного запуска')
         self.optional_button.clicked.connect(self.toggle_optional_checks)
+        self.optional_button.toggled.connect(self.update_optional_label)
         section_row.addWidget(self.optional_button)
         section_row.addStretch()
         tests_layout.addLayout(section_row)
@@ -275,7 +276,6 @@ class Window(QMainWindow):
         self.table.setColumnWidth(2, 65)
         self.table.itemSelectionChanged.connect(self.select_test)
         self.table.itemSelectionChanged.connect(self.update_readiness)
-        self.table.cellClicked.connect(self.open_check_on_board)
         split.addWidget(self.table)
         self.detail = QPlainTextEdit()
         self.detail_result_key = None
@@ -292,6 +292,8 @@ class Window(QMainWindow):
         detail_layout.addWidget(self.fdcan_details)
         detail_layout.addWidget(self.repeat_button)
         self.board_button = QPushButton('Показать на схеме')
+        self.board_button.setEnabled(False)
+        self.board_button.setToolTip('Сначала выберите проверку с известным местом на схеме.')
         self.board_button.clicked.connect(self.open_check_on_board)
         detail_layout.addWidget(self.board_button)
         split.addWidget(detail_page)
@@ -411,11 +413,13 @@ class Window(QMainWindow):
         if not self.cycle.busy and not self.launch_problem(test_id):
             self.begin_selected(test_id)
 
-    def open_check_on_board(self, row=None, column=0):
-        # A check name opens its location. Other cells keep the details and retry accessible.
-        if column == 0 and self.selected_id():
+    def open_check_on_board(self, checked=False):
+        # QPushButton.clicked(bool) is not a table row index.
+        selected = self.selected_id()
+        if selected:
             self.update_board()
-            self.tabs.setCurrentWidget(self.board_view)
+            if self.board_view.show_test_location(selected):
+                self.tabs.setCurrentWidget(self.board_view)
 
     def select_board_test(self, test_id):
         if test_id in self.session.by_id:
@@ -425,6 +429,10 @@ class Window(QMainWindow):
             self.table.setRowHidden(row, False)
             self.table.selectRow(row)
             self.table.scrollToItem(self.table.item(row, 0))
+
+    def update_optional_label(self, visible):
+        self.optional_button.setText('К основным проверкам' if visible else 'Необязательные проверки')
+        self.optional_button.setToolTip('Вернуться к основному списку' if visible else 'Открыть проверки для отдельного запуска')
 
     def toggle_optional_checks(self, visible):
         self.table.setCurrentCell(-1, -1)
@@ -706,6 +714,12 @@ class Window(QMainWindow):
         row = self.table.currentRow()
         if hasattr(self, 'board_view'):
             self.update_board()
+        selected = self.selected_id()
+        located = bool(selected and self.board_view.has_test_location(selected))
+        self.board_button.setEnabled(located)
+        self.board_button.setToolTip('Показать место выбранной проверки.' if located else
+                                    'Место этой проверки на схеме не подтверждено.' if selected else
+                                    'Сначала выберите проверку с известным местом на схеме.')
         if row < 0 or row >= len(self.session.tests):
             return
         test = self.session.tests[row]
