@@ -8,6 +8,7 @@
 extern "C" bool mybox_rtt_initialize() __attribute__((weak));
 extern "C" unsigned mybox_rtt_write(const char *, unsigned) __attribute__((weak));
 extern "C" bool mybox_rtt_gpio(uint32_t *) __attribute__((weak));
+extern "C" bool mybox_can_capture(uint8_t,bool,uint32_t *) __attribute__((weak));
 extern "C" bool mybox_can_sample(uint8_t,uint8_t,uint32_t *) __attribute__((weak));
 
 namespace bench_rtt {
@@ -46,11 +47,14 @@ struct Event {
     char reason[64]{};
 };
 struct Context {
-    bool active=false, error_seen=false;
+    bool active=false, error_seen=false, saw_frames=false;
+    uint32_t irq_ir=0; uint64_t irq_us=0;
     uint32_t nonce=0, previous_ecr=0, previous_ir=0, txbto=0, txbcf=0;
 };
 constexpr unsigned Capacity=48;
+struct Capture { bool valid=false; uint32_t nonce=0,source=0; uint64_t us=0; uint32_t irq_ir=0; uint64_t irq_us=0; uint32_t value[32]{}; unsigned emitted=0; };
 struct State {
+    Capture capture[2]{};
     Event ring[Capacity]{}, first_error[2]{};
     bool first_pending[2]{};
     Context context[2]{};
@@ -60,11 +64,30 @@ struct State {
 };
 inline State &state() { static State s; return s; }
 
+// Fixed first snapshot: driver mirrors its own destructive reads; quiet DUT reads once at teardown.
+inline void latch_locked(unsigned i,unsigned source,uint32_t ir=UINT32_MAX,uint32_t psr=UINT32_MAX,uint32_t ecr=UINT32_MAX) {
+    auto &s=state(); if(i>=2 || !s.context[i].active || s.capture[i].valid || !mybox_can_capture) return;
+    auto &c=s.capture[i]; c.value[0]=ir; c.value[1]=psr; c.value[2]=ecr;
+    if(!mybox_can_capture(i,source==2,c.value)) return;
+    c.irq_ir=s.context[i].irq_ir; c.irq_us=s.context[i].irq_us;
+    c.nonce=s.context[i].nonce; c.us=AP_HAL::micros64(); c.source=source; c.valid=true;
+}
+inline void quiet_before_cleanup(unsigned i) { chSysLock(); latch_locked(i,state().context[i].saw_frames?4:2); chSysUnlock(); }
+inline unsigned capture_json(unsigned i,const char *uid,const char *build,uint32_t pc_request,char *out,unsigned cap) {
+    Capture c; chSysLock(); c=state().capture[i]; chSysUnlock(); if(!c.valid) return 0;
+    int n=snprintf(out,cap,"{\"event\":\"can_snapshot\",\"role\":\"%s\",\"uid\":\"%s\",\"build\":\"%s\",\"id\":%lu,\"peer_request_id\":%lu,\"pc_request_id\":%lu,\"phase\":\"%s\",\"nonce\":%lu,\"channel\":%u,\"source\":%lu,\"time_us\":%llu,\"irq_ir_before_clear\":%lu,\"irq_time_us\":%llu,\"values\":[",state().role,uid,build,(unsigned long)c.nonce,(unsigned long)c.nonce,(unsigned long)pc_request,(c.source==2 || c.source==4)?"before_cleanup":"first_fault",(unsigned long)c.nonce,i+1,(unsigned long)c.source,(unsigned long long)c.us,(unsigned long)c.irq_ir,(unsigned long long)c.irq_us);
+    if(n<0 || unsigned(n)>=cap) { return 0; }
+    unsigned used=n;
+    for(unsigned k=0;k<32;k++) { n=snprintf(out+used,cap-used,"%s%lu",k?",":"",(unsigned long)c.value[k]); if(n<0 || unsigned(n)>=cap-used) return 0; used+=n; }
+    if(used+3>cap) { return 0; }
+    strcpy(out+used,"]}"); return used+2;
+}
 // The caller owns the ChibiOS interrupt lock. This path copies bounded data only.
 inline void push_locked(unsigned index, Kind kind, uint32_t a=0, uint32_t b=0,uint32_t c=0,
                         uint32_t d=0,uint32_t e=0,uint32_t f=0,const char *reason=nullptr) {
     auto &s=state();
     if(index>=2 || !s.context[index].active) { return; }
+    if(kind==FifoRx || kind==TxHeader || kind==Request) s.context[index].saw_frames=true;
     Event event;
     event.us=AP_HAL::micros64();
     event.sequence=++s.sequence;
@@ -113,6 +136,7 @@ inline void begin(unsigned index,uint32_t nonce) {
     chSysLock();
     auto &s=state();
     s.context[index]=Context{};
+    s.capture[index]=Capture{};
     s.context[index].active=true;
     s.context[index].nonce=nonce;
     push_locked(index,Prepare,index+1);
@@ -146,6 +170,7 @@ inline bool needs_error_locked(unsigned index,uint32_t ecr,uint32_t ir) {
 
 inline void error_locked(unsigned index,uint32_t ecr,uint32_t psr,uint32_t ir,uint32_t pending) {
     if(index>=2 || !state().context[index].active || psr==UINT32_MAX) { return; }
+    latch_locked(index,1,ir,psr,ecr);
     auto &ctx=state().context[index];
     push_locked(index,Error,ir,psr,ecr,pending);
     ctx.previous_ecr=ecr;
@@ -226,6 +251,15 @@ inline unsigned format(char *text,unsigned cap,const Event &event) {
 inline void drain() {
     if(!mybox_rtt_write) { return; }
     for(unsigned i=0;i<2;i++) { poll_tx(i); }
+    for(unsigned i=0;i<2;i++) {
+        Capture c; chSysLock(); c=state().capture[i]; chSysUnlock();
+        if(!c.valid || c.emitted>=6) continue;
+        char text[320]; unsigned at=c.emitted*6;
+        int n=snprintf(text,sizeof(text),"CAN_CAPTURE role=%s nonce=%lu ch=%u source=%lu t_us=%llu offset=%u",state().role,(unsigned long)c.nonce,i+1,(unsigned long)c.source,(unsigned long long)c.us,at);
+        for(unsigned k=at;k<32 && k<at+6;k++) n+=snprintf(text+n,sizeof(text)-n," w%u=%08lX",k,(unsigned long)c.value[k]);
+        text[n++]='\n'; if(mybox_rtt_write(text,n)==unsigned(n)) { chSysLock(); state().capture[i].emitted++; chSysUnlock(); }
+        break;
+    }
     const uint64_t start=AP_HAL::micros64();
     for(unsigned budget=0;budget<2 && AP_HAL::micros64()-start<250;budget++) {
         Event event;

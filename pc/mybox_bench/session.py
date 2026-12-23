@@ -291,6 +291,9 @@ class Session:
         html += '<details><summary>Необязательные проверки</summary>' + table + ''.join(rows[True]) + '</tbody></table></details>'
         if timeline:
             html += '<details><summary>Подготовка, связь и остановка</summary><pre>' + display(json.dumps(timeline, ensure_ascii=False, indent=2)) + '</pre></details>'
+        snapshots = [event for event in self.events if event.get('event') == 'can_snapshot']
+        if snapshots:
+            html += '<details><summary>CAN: снимки до очистки (source 1 — драйвер, 2 — тихий DUT, 3 — отказ без чтения PSR/ECR)</summary><pre>' + display(json.dumps(snapshots, ensure_ascii=False, indent=2)) + '</pre></details>'
         html += ('<h2>Телеметрия АЦП</h2><table><thead><tr><th>Канал</th><th>Состояние</th>'
                  '<th>Вход ADC, В</th><th>Сырой код</th><th>Выборка DUT, мс</th>'
                  '<th>Отставание, мс</th><th>Служебный UART</th><th>Пропуски передачи DUT</th></tr></thead><tbody>')
@@ -450,6 +453,13 @@ class Cycle:
 
     def handle(self, frame):
         body = frame.body
+        if frame.kind == 3 and body.get("event") == "can_snapshot":
+            names = "IR PSR ECR CCCR TEST NBTP RXF0S RXF1S TXFQS TXBRP TXBTO TXBCF IE ILS ILE GPIOB_MODER GPIOB_AFRL GPIOB_OTYPER GPIOB_OSPEEDR GPIOB_PUPDR GPIOB_IDR GPIOD_MODER GPIOD_ODR GPIOD_IDR RCC_CR RCC_D2CCIP1R RCC_APB1HENR RCC_APB1HRSTR RCC_AHB1ENR CCU_CCFG GPIOA_MODER GPIOA_ODR".split()
+            snapshot = dict(body)
+            if isinstance(body.get('values'), list) and len(body['values']) == len(names):
+                snapshot['registers'] = {key: f'0x{value:08X}' for key, value in zip(names, body['values']) if type(value) is int}
+            self.session.log("can_snapshot", detail=str(snapshot), snapshot=snapshot)
+            return
         if frame.kind == 2 and self.stop_id and body.get('id') == self.stop_id:
             self.session.log('stop_ack', request_id=self.stop_id, ok=body.get('ok') is True, code=body.get('code', 0))
             self.stop_id = None

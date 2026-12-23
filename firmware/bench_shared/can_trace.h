@@ -121,6 +121,8 @@ inline void capture(unsigned index, uint32_t ecr, uint32_t psr) {
 }
 
 inline void irq(unsigned index, uint32_t ir, uint32_t completed) {
+    auto &ctx=bench_rtt::state().context[index];
+    if(ctx.active) { if(!ctx.irq_ir) ctx.irq_us=AP_HAL::micros64(); ctx.irq_ir|=ir; }
     bench_rtt::push_locked(index,bench_rtt::HardwareIrq,ir,completed);
     auto &trace = slot(index);
     trace.word[IrSeen] |= ir;
@@ -286,6 +288,7 @@ inline bool decode(const bench::Fields &fields, Trace &trace, bool &silent_pin) 
 
 // The driver calls these with its interrupt lock held.
 #define MYBOX_CAN_TRACE_HOOKS() \
+    extern "C" void mybox_can_first_snapshot(uint8_t i,uint32_t ir,uint32_t p,uint32_t e) { bench_rtt::latch_locked(i,1,ir,p,e); } \
     extern "C" bool mybox_can_active(uint8_t i) { return bench_can::active(i); } \
     extern "C" bool mybox_can_need_psr(uint8_t i,uint32_t e,uint32_t ir) { return bench_can::awaiting_event(i) || bench_rtt::needs_error_locked(i,e,ir); } \
     extern "C" void mybox_can_error(uint8_t i,uint32_t e,uint32_t p,uint32_t ir,uint32_t tx) { bench_can::error(i,e,p,ir,tx); } \

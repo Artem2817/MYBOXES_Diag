@@ -211,6 +211,7 @@ void DutHardware::heartbeat() { lease=AP_HAL::millis(); }
 DutSample &DutHardware::heat_sample() { return imu_at(profile::HEAT_IMU); }
 bool DutHardware::take_guard_trip() { return guard_trip.exchange(false); }
 void DutHardware::stop_outputs() {
+    for(unsigned i=0;i<2;i++) bench_rtt::quiet_before_cleanup(i);
     armed=false; heating=false; heat_duty=heat_output=0;
     hal.gpio->write(80,0); hal.gpio->write(77,0); hal.gpio->write(93,0); hal.gpio->write(91,1);
     for(unsigned i=0;i<profile::OUTPUTS;i++) { hal.rcout->write(i,0); hal.rcout->disable_ch(i); }

@@ -216,6 +216,7 @@ void finish(const char *state, uint16_t code, const char *detail,
     static char tester_log[bench_can::Encoded+1],dut_log[bench_can::Encoded+1];
     tester_log[0]=dut_log[0]=0;
     if (controller) {
+        static char capture[1024]; if(bench_rtt::capture_json(active.channel-1,uid,MYBOX_BENCH_BUILD_ID,active.pc_id,capture,sizeof(capture))) send_usb(3,"%s",capture);
         const bool silent=active.can_local_snapshotted ? active.can_silent : hal.gpio->read(69U+active.channel);
         const auto trace=active.can_local_snapshotted ? active.can_local_trace : bench_can::finish(active.channel-1,silent);
         bench_can::report(tester_trace,sizeof(tester_trace),trace,silent);
@@ -260,6 +261,7 @@ void finish(const char *state, uint16_t code, const char *detail,
 }
 
 void can_fault(uint16_t code,const char *detail) {
+    chSysLock(); bench_rtt::latch_locked(active.channel-1,3); chSysUnlock();
     bench_rtt::push(active.channel-1,bench_rtt::Fault,code,0,0,0,0,0,detail);
     bench_rtt::poll_tx(active.channel-1);
     bench_rtt::snapshot(active.channel-1,"fault before safety stop");
@@ -454,6 +456,7 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
         else { cleanup_timeout(); }
         return;
     }
+    if (parser.kind()==3 && !strcmp(event,"can_snapshot") && id==active.nonce) { send_usb(3,"{\"tester_request_id\":%lu,%s",(unsigned long)active.pc_id,json+1); return; }
     if (parser.kind() == 4 && !fields.find("source") && !fields.find("dut_uid") && fields.find("sensor")) {
         const size_t size = strlen(json);
         if (size > 1 && size < 1850) {
@@ -613,7 +616,7 @@ void command(const bench::Command &c) {
             pc_session = c.nonce;
             last_pc_run = 0;
         }
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.11\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.12\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -757,7 +760,7 @@ void setup() {
     if (hal.util->get_system_id_unformatted(binary, size)) {
         for (unsigned i = 0; i < size && i < 24; i++) { snprintf(uid + i*2, sizeof(uid) - i*2, "%02X", binary[i]); }
     } else { strcpy(uid, "UID-unavailable"); }
-    bench_rtt::initialize("tester","0.3.11",uid,"v2_tester",MYBOX_BENCH_BUILD_ID);
+    bench_rtt::initialize("tester","0.3.12",uid,"v2_tester",MYBOX_BENCH_BUILD_ID);
     stop_hardware(); bench_i2c_start();
     last_pc = AP_HAL::millis();
     hal.scheduler->register_timer_process(FUNCTOR_BIND(&safety_timer, &SafetyTimer::tick, void));

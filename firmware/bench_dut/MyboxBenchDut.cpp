@@ -74,7 +74,9 @@ void restore_flow() {
     palSetPadMode(GPIOE,9,PAL_MODE_ALTERNATE(8)); palSetPadMode(GPIOE,10,PAL_MODE_ALTERNATE(8));
 }
 void stop(const char *reason="cleanup",uint16_t code=0) {
-    if (work.mode==Mode::Can) { bench_rtt::end(work.channel-1,code,reason); bench_can::finish(work.channel-1,hal.gpio->read(69U+work.channel)); }
+    if (work.mode==Mode::Can) { bench_rtt::quiet_before_cleanup(work.channel-1);
+        static char stopped_capture[1024]; if(connected && bench_rtt::capture_json(work.channel-1,uid,MYBOX_DUT_BUILD_ID,0,stopped_capture,sizeof(stopped_capture))) send(control,3,"%s",stopped_capture);
+        bench_rtt::end(work.channel-1,code,reason); bench_can::finish(work.channel-1,hal.gpio->read(69U+work.channel)); }
     hw.stop(); hw.cancel_job(); restore_flow();
     // Only the raw measurement port can contain an incomplete protocol fragment.
     // The control parser may already hold a following STOP after resynchronization.
@@ -82,19 +84,23 @@ void stop(const char *reason="cleanup",uint16_t code=0) {
     work=Work{};
 }
 void result(const char *state,uint16_t code,const char *detail,const char *expected="",const char *actual="",const char *extra="") {
-    if (work.mode==Mode::Can) { bench_rtt::end(work.channel-1,code,detail); }
+    if (work.mode==Mode::Can) { bench_rtt::quiet_before_cleanup(work.channel-1);
+        static char stopped_capture[1024]; if(connected && bench_rtt::capture_json(work.channel-1,uid,MYBOX_DUT_BUILD_ID,0,stopped_capture,sizeof(stopped_capture))) send(control,3,"%s",stopped_capture);
+        bench_rtt::end(work.channel-1,code,detail); }
     send(control,3,"{\"event\":\"peer_result\",\"uid\":\"%s\",\"id\":%lu,\"test\":\"%s\",\"state\":\"%s\",\"code\":%u,\"detail\":\"%s\",\"expected\":\"%s\",\"actual\":\"%s\"%s}",
          uid,(unsigned long)work.id,work.test,state,code,detail,expected,actual,extra);
     if(!strcmp(state,"needs_action")) { work.announced=true; return; }
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.11\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.12\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
 
 void can_observation() {
+    bench_rtt::quiet_before_cleanup(work.channel-1);
+    static char capture[1024]; if(bench_rtt::capture_json(work.channel-1,uid,MYBOX_DUT_BUILD_ID,0,capture,sizeof(capture))) send(control,3,"%s",capture);
     uint32_t received=0,confirmed=0;
     hw.can_evidence(work.channel,received,confirmed);
     char trace[bench_can::Encoded+1];
@@ -444,7 +450,7 @@ void setup() {
     uint8_t bytes[24]{}; uint8_t n=sizeof(bytes);
     if(hal.util->get_system_id_unformatted(bytes,n)) for(unsigned i=0;i<n && i<24;i++) snprintf(uid+2*i,sizeof(uid)-2*i,"%02X",bytes[i]);
     else strcpy(uid,"UID-unavailable");
-    bench_rtt::initialize("dut","0.3.11",uid,profile::NAME,MYBOX_DUT_BUILD_ID);
+    bench_rtt::initialize("dut","0.3.12",uid,profile::NAME,MYBOX_DUT_BUILD_ID);
     hw.begin(); hw.stop();
     hal.scheduler->register_timer_process(FUNCTOR_BIND(&guard,&Guard::tick,void));
 }

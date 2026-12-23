@@ -5,7 +5,8 @@ import subprocess
 
 
 _PATH = 'libraries/AP_HAL_ChibiOS/CANFDIface.cpp'
-_HOOKS = b'''extern "C" bool mybox_can_active(uint8_t);
+_HOOKS = b'''extern "C" void mybox_can_first_snapshot(uint8_t,uint32_t,uint32_t,uint32_t);
+extern "C" bool mybox_can_active(uint8_t);
 extern "C" bool mybox_can_need_psr(uint8_t,uint32_t,uint32_t);
 extern "C" void mybox_can_error(uint8_t,uint32_t,uint32_t,uint32_t,uint32_t);
 extern "C" void mybox_can_irq(uint8_t,uint32_t,uint32_t);
@@ -41,6 +42,17 @@ extern "C" bool mybox_can_sample(uint8_t index,uint8_t phase,uint32_t *out)
 }
 
 '''
+_CAPTURE = b'''extern "C" bool mybox_can_capture(uint8_t i,bool quiet,uint32_t *out) {
+    if(i>=HAL_NUM_CAN_IFACES || !driver_initialised(i)) return false;
+    const auto *r=CANIface::Can[i];
+    if(quiet) { out[0]=r->IR; out[1]=r->PSR; out[2]=r->ECR; }
+    else if(out[0]==UINT32_MAX) { out[0]=r->IR; }
+    const uint32_t rest[]={r->CCCR,r->TEST,r->NBTP,r->RXF0S,r->RXF1S,r->TXFQS,r->TXBRP,r->TXBTO,r->TXBCF,r->IE,r->ILS,r->ILE,
+        GPIOB->MODER,GPIOB->AFRL,GPIOB->OTYPER,GPIOB->OSPEEDR,GPIOB->PUPDR,GPIOB->IDR,GPIOD->MODER,GPIOD->ODR,GPIOD->IDR,
+        RCC->CR,RCC->D2CCIP1R,RCC->APB1HENR,RCC->APB1HRSTR,RCC->AHB1ENR,FDCAN_CCU->CCFG,GPIOA->MODER,GPIOA->ODR};
+    memcpy(out+3,rest,sizeof(rest)); return true;
+}
+'''
 _GPIO = b'''extern "C" bool mybox_rtt_gpio(uint32_t *out);
 extern "C" bool mybox_rtt_gpio(uint32_t *out)
 {
@@ -67,7 +79,8 @@ _ERROR = b'''    const uint32_t observed_ecr = can_->ECR;
         const uint32_t observed_ir = trace_error ? can_->IR : 0U;
         const bool trace_first = trace_error && mybox_can_need_psr(self_index_,observed_ecr,observed_ir);
         const uint32_t observed_psr = trace_first ? can_->PSR : UINT32_MAX;
-        const uint32_t observed_pending = trace_first ? can_->TXBRP : 0U;'''
+        const uint32_t observed_pending = trace_first ? can_->TXBRP : 0U;
+        if(trace_first) mybox_can_first_snapshot(self_index_,observed_ir,observed_psr,observed_ecr);'''
 _END = b'        }\n    }\n}\n\nvoid CANIface::pollErrorFlags()'
 
 _H7_LIMIT = b'#define MESSAGE_RAM_END_ADDR 0x4000B5FC\n\n#elif defined(STM32G4)'
@@ -235,7 +248,7 @@ def bench_can_platform(checkout, *, classic_hse=True):
     patched = original[:start] + _H7_RAM_LAYOUT + original[end:]
     patched = patched.replace(_H7_LIMIT, b'#define FDCAN_MESSAGE_RAM_WORDS 2560U\n\n#elif defined(STM32G4)')
     patched = patched.replace(_IFACE_CONSTRUCTOR, b'    MessageRam_ = {};\n' + _IFACE_CONSTRUCTOR)
-    patched = patched.replace(marker, _HOOKS + _GPIO + marker)
+    patched = patched.replace(marker, _HOOKS + _CAPTURE + _GPIO + marker)
     patched = patched.replace(_IRQ, b'''    if (mybox_can_active(iface_index)) {
         const auto *r=CANIface::Can[iface_index];
         const uint32_t ir=r->IR;

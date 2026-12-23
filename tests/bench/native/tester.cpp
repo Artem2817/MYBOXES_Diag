@@ -54,7 +54,19 @@ int main(int argc,char **argv) {
  const char *s=argv[1];
  if(!strcmp(s,"serve")) { dut_connected=false; dut_uid[0]=0; return native_serve(); }
  dut_attempt_sync=true; pc_session=1;
- if(!strcmp(s,"uart_noise") || !strcmp(s,"uart_valid") || !strcmp(s,"uart_extra")) {
+ if(!strcmp(s,"can_snapshot_forward")) {
+  start("can.2"); ack();
+  bench_rtt::Capture captured; captured.valid=true; captured.nonce=active.nonce;
+  captured.source=2; captured.us=123456; captured.irq_ir=3; captured.irq_us=123000;
+  for(unsigned i=0;i<32;i++) captured.value[i]=0x100+i;
+  bench_rtt::state().capture[1]=captured;
+  bench_rtt::state().role="dut";
+  char json[1024];
+  const auto size=bench_rtt::capture_json(1,"DUT1","dut-host-build",0,json,sizeof(json));
+  bench_rtt::state().role="tester";
+  if(!size) return 40;
+  inject(json);
+ } else if(!strcmp(s,"uart_noise") || !strcmp(s,"uart_valid") || !strcmp(s,"uart_extra")) {
   start("uart.j13.rx"); ack(); if(!strcmp(s,"uart_noise")) ports[1]->rx.push_back(0xff);
   for(auto b:active.pattern) { ports[1]->rx.push_back(b); }
   if(!strcmp(s,"uart_extra")) ports[1]->rx.push_back(0xff);
