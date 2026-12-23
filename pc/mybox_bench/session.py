@@ -107,7 +107,9 @@ class Session:
         self.by_id = {t.id: t for t in self.tests}
         self.results = {t.id: Result() for t in self.tests}
         for test in self.tests:
-            if test.method == 'unavailable':
+            if not test.applicable:
+                self.results[test.id] = Result(state='unavailable', detail=test.prompt, origin='catalog', evidence={'inapplicable': True})
+            elif test.method == 'unavailable':
                 self.results[test.id] = Result(state='unavailable', code=9002, detail=test.prompt, origin='catalog')
         self.session_id = uuid.uuid4().hex
         self.created = datetime.now(timezone.utc).isoformat()
@@ -222,6 +224,8 @@ class Session:
         counts = {state: 0 for state in LABELS}
         not_run = 0
         for test in self.tests:
+            if not test.applicable:
+                continue
             if optional is not None and optional != test.optional:
                 continue
             result = self.results[test.id]
@@ -237,6 +241,7 @@ class Session:
         return {'schema': 1, 'version': self.source_version, 'scope': self.scope, 'session_id': self.session_id,
                 'created': self.created, 'profile': self.profile, 'tester': self.tester, 'dut': self.dut,
                 'setup': self.setup,
+                'applicability': {t.id: {'applicable': False, 'reason': t.prompt} for t in self.tests if not t.applicable},
                 'results': {k: asdict(v) for k, v in self.results.items()}, 'summary': self.totals(),
                 'diagnostics': {test.id: explain(test, self.results[test.id], self.profile) for test in self.tests
                                 if self.results[test.id].state in ('failed', 'manual_failed', 'blocked', 'cancelled')},
@@ -258,6 +263,7 @@ class Session:
             return escape(str(value)) if value is not None and value != '' else '—'
 
         rows = {True: [], False: []}
+        historical_rows = []
         for test in self.tests:
             r = self.results[test.id]
             info = explain(test, r, self.profile)
@@ -269,7 +275,8 @@ class Session:
             detail = detail_text(r.evidence.get('fdcan'))
             fdcan = ('<details><summary>Аппаратная трасса FDCAN</summary><pre>' + escape(detail) + '</pre></details>') if detail else ''
             fields = ''.join(f'<dt>{display(name)}</dt><dd>{display(value)}</dd>' for name, value in items if value)
-            rows[test.optional].append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
+            target = rows[test.optional] if test.applicable else historical_rows
+            target.append(f'<tr><th scope="row">{display(test.title)}</th><td>{display(result_label(r))}'
                         f'</td><td>{display(r.code or "—")}</td><td>{display(info["summary"] or r.detail)}'
                         f'<details><summary>Подробности</summary><p>{display(r.detail)}</p><dl>{fields}</dl>{fdcan}</details></td></tr>')
         title = 'MYBOX DIAG · ' + PROFILES[self.profile] + ' · ' + str((self.dut or {}).get('uid', 'Плата не идентифицирована'))
@@ -301,6 +308,11 @@ class Session:
             html += '<p><b>Проверьте возврат кабеля: ' + display(cable.title if cable else event.get('cable')) + '.</b> Подтверждение возврата оператором ещё не записано.</p>'
         html += table + ''.join(rows[False]) + '</tbody></table>'
         html += '<details><summary>Необязательные проверки</summary>' + table + ''.join(rows[True]) + '</tbody></table></details>'
+        if historical_rows:
+            html += ('<details><summary>Не применяется к этой ревизии — история, без учёта в итоге</summary>'
+                     '<p>GPS2 I²C4 исключён для Mini 1.2 и Mini 1.2 Vib из-за отсутствующей подтяжки SCL R20. '
+                     'Архивные результаты ниже сохранены как записаны; они не оценивают исправность экземпляра '
+                     'и не влияют на цвет GPS2. UART проверяется отдельно.</p>' + table + ''.join(historical_rows) + '</tbody></table></details>')
         if timeline:
             html += '<details><summary>Подготовка, связь и остановка</summary><pre>' + display(json.dumps(timeline, ensure_ascii=False, indent=2)) + '</pre></details>'
         snapshots = [event for event in self.events if event.get('event') == 'can_snapshot']
@@ -406,7 +418,7 @@ class Cycle:
         self.queue = []
         for key in candidate_ids:
             test = self.session.by_id.get(key)
-            if not test or test.method == 'unavailable':
+            if not test or not test.applicable or test.method == 'unavailable':
                 continue
             if self.full_run and test.optional:
                 self.session.set_result(key, 'skipped', detail='Необязательная проверка запускается отдельно.',
@@ -435,6 +447,8 @@ class Cycle:
         while self.queue:
             key = self.queue.pop(0)
             test = self.session.by_id[key]
+            if not test.applicable:
+                continue
             missing = self._missing_equipment(key)
             if missing:
                 self.session.set_result(key, 'skipped', detail=f'{missing}: оператор указал отсутствие',

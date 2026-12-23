@@ -285,7 +285,7 @@ def test_archived_mini_11_roundtrips_with_correct_display_name():
     assert 'MYBOX DIAG · Mini 1.1' in archived.html_report()
 
 
-def test_legacy_i2c_setup_does_not_skip_connectors_or_gps2_attempt():
+def test_legacy_i2c_setup_preserves_connector_steps_but_cannot_enable_excluded_gps2_i2c():
     s=identified();s.setup={'sd':False,'pwm':False,'rcin':True,'all_i2c':True,'i2c4_scl_confirmed':False}
     sent=[];cycle=Cycle(s,lambda op,**args:sent.append((op,args)) or len(sent))
     cycle.full_run=True
@@ -302,9 +302,9 @@ def test_legacy_i2c_setup_does_not_skip_connectors_or_gps2_attempt():
         assert 'shared_i2c2' not in s.results[key].evidence
         cycle.restore_cable(token)
         assert s.results[key].evidence['cable_restored_by_operator']
-    assert cycle.current=='i2c.j11' and not cycle.waiting_manual
-    cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j11','request_id':cycle.pending_id,'state':'failed','code':2201}))
-    assert cycle.current=='uart.j11.tx' and s.results['i2c.j11'].code==2201
+    assert cycle.current=='uart.j11.tx'
+    assert all(args.get('test')!='i2c.j11' for _,args in sent)
+    assert s.results['i2c.j11'].evidence['inapplicable']
     assert s.results['sd.rw'].state==s.results['stress.combined'].state=='skipped'
 
 

@@ -200,6 +200,9 @@ def explain(test, result, profile):
     conclusion, alternatives, discriminate = _interpret(test, result, profile, transfer_note, contract)
     if result.code and not code and problem:
         conclusion = 'У этой версии приложения нет описания кода. Сохранены этап, источник и первичные данные.'
+    if not test.applicable:
+        summary = test.prompt
+        problem = False  # Keep the original observation; no current defect/repair verdict for an excluded test.
     return dict(node=node, summary=summary, observed=result.detail,
                 checks=checks if problem else [],
                 limitation=('Проверка узла прервана из-за связи с тестером; неисправность этого узла не установлена.' if result.code in (1010,1011)

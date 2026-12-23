@@ -10,7 +10,7 @@ from bench_sources import pc_source_hash
 from build_dut import ROOT, PROFILES, source_hash, VERSION as DUT_VERSION
 from intelhex import verified_full_hex
 
-VERSION='0.3.19'
+VERSION='0.3.20'
 TESTER_VERSION='0.3.13'
 REPOSITORY='Artem2817/MYBOXES_Diag'
 BASE=f'https://github.com/{REPOSITORY}/releases/download/v{VERSION}/'

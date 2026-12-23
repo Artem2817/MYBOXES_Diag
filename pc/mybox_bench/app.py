@@ -219,6 +219,9 @@ class Window(QMainWindow):
         report = QPushButton('Сохранить отчёт')
         report.clicked.connect(self.save_report)
         tools.addWidget(report)
+        self.reset_button = QPushButton('Сбросить результаты')
+        self.reset_button.clicked.connect(self.reset_results)
+        tools.addWidget(self.reset_button)
         layout.addLayout(tools)
         ready_row = QHBoxLayout()
         self.readiness_label = QLabel()
@@ -502,6 +505,49 @@ class Window(QMainWindow):
         else:
             self.cycle.stop()
 
+    def reset_problem(self):
+        if self.cycle.restore_pending:
+            return 'Сначала верните снятый кабель и подтвердите возврат.'
+        if self.cycle.busy or self.heater.busy:
+            return 'Сначала остановите проверку или нагрев и дождитесь подтверждения STOP.'
+        if self.cycle.stop_id or self.cycle.stop_problem:
+            return 'Сначала дождитесь подтверждения STOP и готовности плат.'
+        return ''
+
+    def reset_results(self):
+        problem = self.reset_problem()
+        if problem:
+            self.footer.setText(problem)
+            return
+        previous = self.session.session_id
+        if not self.save_report():
+            return  # Keep all results if the previous report could not be saved.
+        setup = dict(self.pending_setup if self.pending_setup is not None else self.session.setup)
+        self.session.configure(self.session.profile, keep_dut=True)
+        self.session.source_version = VERSION
+        self.session.setup = setup
+        self.session.log('results_reset', previous_session_id=previous)
+        self.pending_setup = None
+        self.run_in_progress = False
+        self.focused_test = None
+        self.optional_button.setChecked(False)
+        self.result_filter.setCurrentIndex(self.result_filter.findData('all'))
+        self.mode_box.setCurrentIndex(self.mode_box.findData('full'))
+        self.clear_charts()
+        self.last_sensor_counts.clear()
+        self.table.clearSelection()
+        self.table.setCurrentCell(-1, -1)
+        self.journal.clear()
+        self.log('Результаты сброшены. Предыдущий отчёт сохранён: ' + str(self.last_report))
+        self.refresh_results()
+        self.refresh_readings()
+        self.clear_charts()
+        self.last_sensor_counts.clear()
+        self.detail_result_key = None
+        self.fdcan_details.setChecked(False)
+        self.fdcan_details.hide()
+        self.detail.setPlainText('Выберите проверку, чтобы увидеть результат, код ошибки и измерения.')
+
     def launch_problem(self, test_id=None):
         if self.cycle.restore_pending:
             return 'Верните временно снятый кабель и нажмите «Подключил обратно — продолжить».'
@@ -509,6 +555,8 @@ class Window(QMainWindow):
             return 'Выполняется ручной нагрев; сначала нажмите «Выключить подогрев» и дождитесь STOP.'
         if self.cycle.stop_problem:
             return self.cycle.stop_problem
+        if test_id in self.session.by_id and not self.session.by_id[test_id].applicable:
+            return self.session.by_id[test_id].prompt
         if test_id and (test_id not in self.session.by_id or self.session.by_id[test_id].method == 'unavailable'):
             return 'Этот режим пока недоступен. Выберите другую проверку.'
         return start_problem(self.session, test_id)
@@ -517,6 +565,9 @@ class Window(QMainWindow):
         if not hasattr(self, 'readiness_label') or not hasattr(self, 'table'):
             return
         self.heat_off.setEnabled(bool(self.session.tester) or self.heater.busy)
+        reset_problem = self.reset_problem()
+        self.reset_button.setEnabled(not reset_problem)
+        self.reset_button.setToolTip(reset_problem or 'Сохранить текущий отчёт и очистить результаты и графики, сохранив подключение и подготовку.')
         selected = self.selected_id()
         individual = self.mode_box.currentData() == 'selected'
         problem = self.launch_problem(selected if individual else None)
@@ -890,7 +941,7 @@ class Window(QMainWindow):
         counts = self.session.totals(optional=show_optional)
         done = counts['done']
         failed = counts['failed'] + counts['manual_failed']
-        total = sum(test.method != 'unavailable' and test.optional == show_optional for test in self.session.tests)
+        total = sum(test.applicable and test.method != 'unavailable' and test.optional == show_optional for test in self.session.tests)
         self.progress.setMaximum(total)
         self.progress.setValue(done)
         self.port_box.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
@@ -1045,8 +1096,10 @@ class Window(QMainWindow):
             self.footer.setText('Отчёт: ' + str(self.last_report))
             self.open_report_button.setEnabled(True)
             self.open_report_button.setToolTip(str(self.last_report))
+            return True
         except (OSError, ValueError) as error:
             self.log('Не удалось сохранить отчёт: ' + str(error))
+            return False
 
     def open_report(self):
         if self.last_report:
@@ -1077,7 +1130,7 @@ class Window(QMainWindow):
         for row, test in enumerate(self.session.tests):
             state = self.session.results[test.id].state
             matches = key == 'all' or (key == 'problems' and state in ('failed','manual_failed','blocked','cancelled')) or (key == 'actions' and state in ('needs_action','running'))
-            visible = test.optional == show_optional and (matches or self.cycle.current == test.id)
+            visible = test.applicable and test.optional == show_optional and (matches or self.cycle.current == test.id)
             self.table.setRowHidden(row, not visible)
         self.update_readiness()
 
@@ -1117,7 +1170,8 @@ class Window(QMainWindow):
                        'Следуйте остановкам для отключения и возврата одного кабеля. Все остальные кабели остаются подключёнными.'
                        if profile == 'v2' else 'I²C: подключайте одну пару за раз в порядке строк ниже.'),
                   f'{i2c_label("j5")}: SCL 2↔2, SDA 3↔3.',
-                  f'{i2c_label("j4")} и {i2c_label("j11")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.',
+                  (f'{i2c_label("j4")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.' if profile in ('v2','v2_vib')
+                   else f'{i2c_label("j4")} и {i2c_label("j11")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.'),
                   'Все внешние I²C Mini 1.1 — одна I²C2.' if profile=='v1' else 'Отдельное гнездо и GPS1 — I²C2, GPS2 — I²C4.',
                   '', 'ADC: внешний источник → только полётник. POWER: контакт 3 напряжение, 4 ток. ADC: контакт 2 давление, 3 RSSI. Показаны вольты входа MCU после делителя.',
                   'Камера CVBS → CAM/2, VTX/2 → монитор. Сигнальная земля — контакт 3.',
@@ -1125,7 +1179,7 @@ class Window(QMainWindow):
                   'POWER: контакт 6 +5 В, 1–2 GND. Контакт 5 на Mini 1.1 +5 В, на Mini 1.2 и Mini 1.2 Vib отдельная линия +12 В.',
                   '', 'ЗАПУСК: выбрать ревизию и COM тестера → «Подключить» → дождаться «Готово» → «Начать проверку». На ручных шагах сначала «Продолжить», затем наблюдение и подтверждение.',
                   'Режимы SBUS и DShot в этом выпуске недоступны. Автоматической прошивки плат нет.']
-        if profile == 'v2':
+        if profile in ('v2', 'v2_vib'):
             lines += ['', MINI12_I2C4_SCL, 'Проверка последовательного порта GPS2 доступна независимо от I²C4.',
                       'В Mini 1.3 владелец подтвердил исправление подтяжки. Для запуска Mini 1.3 нужен отдельный профиль.']
         self.instructions.setPlainText('\n'.join(lines))

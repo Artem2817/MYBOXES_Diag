@@ -206,9 +206,8 @@ def test_full_i2c_connector_flow_pauses_before_and_after_each_test_without_wait_
         assert len(sent)==count and window.cycle.current==key
         window.restore_button.click();window.cycle.restore_cable(token)
         assert window.session.results[key].evidence['cable_restored_by_operator']
-    assert window.cycle.current=='i2c.j11' and not window.cycle.waiting_manual
-    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j11','request_id':window.cycle.pending_id,'state':'failed','code':2201}))
-    assert window.session.results['i2c.j11'].state=='failed'
+    assert window.cycle.current=='imu.0.identity' and not window.cycle.waiting_manual
+    assert all(args.get('test')!='i2c.j11' for _,args in sent)
     assert 'GPS2' in window.session.html_report() and 'R20' in window.session.html_report()
 
 
@@ -365,12 +364,12 @@ def test_optional_label_tracks_programmatic_changes_without_navigating_away_from
     assert not window.optional_button.isChecked() and window.optional_button.text()=='Необязательные проверки'
     window.optional_button.click()
     assert window.optional_button.text()=='К основным проверкам'
-    assert all(window.table.isRowHidden(i)!=test.optional for i,test in enumerate(window.session.tests))
+    assert all(window.table.isRowHidden(i)==(not test.optional or not test.applicable) for i,test in enumerate(window.session.tests))
     window.profile_box.setCurrentIndex(window.profile_box.findData('v2_vib'))
     assert window.optional_button.text()=='К основным проверкам'
     window.optional_button.click()
     assert window.optional_button.text()=='Необязательные проверки'
-    assert all(window.table.isRowHidden(i)==test.optional for i,test in enumerate(window.session.tests))
+    assert all(window.table.isRowHidden(i)==(test.optional or not test.applicable) for i,test in enumerate(window.session.tests))
 
 
 def test_rotated_can_hit_region_contains_pins_but_excludes_bounding_box_corner(window):
@@ -735,3 +734,95 @@ def test_dut_reset_keeps_the_device_error_code_in_interrupted_report(window):
     assert report['results']['uart.j7.rx']['code']==1004
     assert report['results']['uart.j7.rx']['stage']=='control_link'
     assert not window.session.dut and not window.start_button.isEnabled()
+
+
+@pytest.mark.parametrize('profile', ['v2','v2_vib'])
+@pytest.mark.parametrize('uart_state,expected_color', [('not_tested','neutral'),('passed','passed'),('failed','failed')])
+def test_gps2_excluded_i2c_never_runs_counts_or_colors_uart_and_preserves_history(window,profile,uart_state,expected_color):
+    from mybox_bench.session import Session
+    window.session.configure(profile)
+    identify(window)
+    window.session.dut=dict(role='dut',uid='DUT-FIXTURE',profile=profile,protocol=3,version=DUT_VERSION,attempt_sync=True,can_evidence=True)
+    window.session.set_result('i2c.j11','failed',2201,'Архив: нет ACK по I2C4')
+    for key in ('uart.j11.tx','uart.j11.rx'):
+        window.session.set_result(key,uart_state,2001 if uart_state=='failed' else 0)
+    raw=window.session.report()
+    window.refresh_results()
+    row=list(window.session.by_id).index('i2c.j11')
+    assert window.table.isRowHidden(row) and 'R20' in window.launch_problem('i2c.j11')
+    assert window.session.totals()['failed']==(2 if uart_state=='failed' else 0)
+    assert window.session.totals()['passed']==(2 if uart_state=='passed' else 0)
+    sent=[];window.cycle.send=lambda *a,**k:sent.append((a,k)) or 1
+    window.cycle.start(['i2c.j11'])
+    assert not sent and not window.cycle.busy
+    window.cycle.start()
+    assert 'i2c.j11' not in window.cycle.queue and window.cycle.current!='i2c.j11'
+    window.cycle.current=None;window.cycle.queue=[]
+    window.board_view.update_state(window.session,selected_test='uart.j11.rx')
+    assert not window.board_view.has_test_location('i2c.j11')
+    if profile=='v2':
+        assert window.board_view.drawing._states['gps2']==expected_color
+    reopened=Session.from_report(raw)
+    assert reopened.report()['results']==raw['results']
+    assert reopened.results['i2c.j11'].code==2201
+    html=reopened.html_report()
+    assert 'история, без учёта в итоге' in html and 'Архив: нет ACK по I2C4' in html
+
+
+def test_reset_results_saves_old_report_preserves_connection_setup_and_sends_no_commands(window):
+    import json
+    identify(window)
+    window.session.setup={'sd':False,'pwm':True,'rcin':False}
+    window.session.set_result('can.2','failed',2105,'Старое наблюдение')
+    window.board_view.update_state(window.session, selected_test='can.2')
+    window.session.sensor(dict(sensor='imu0',sample_count=1,fresh=True,temperature_c=25))
+    window.plot.add('temperature','IMU0',25)
+    window.duty_plot.add('duty','Команда ключа',10)
+    previous=window.session.session_id;identities=(window.session.tester,window.session.dut)
+    setup=dict(window.session.setup);port=SimpleNamespace(write=lambda b:len(b),close=lambda:None)
+    window.optional_button.click()
+    window.result_filter.setCurrentIndex(window.result_filter.findData('problems'))
+    window.mode_box.setCurrentIndex(window.mode_box.findData('selected'))
+    window.transport.port=port
+    sent=[];window.send=lambda *a,**k:sent.append((a,k)) or 1
+    window.refresh_results();window.reset_button.click()
+    old=window.last_report/'report.json';old_bytes=old.read_bytes()
+    assert json.loads(old_bytes)['results']['can.2']['code']==2105
+    assert window.session.session_id!=previous and window.session.setup==setup
+    assert not window.optional_button.isChecked() and window.result_filter.currentData()=='all'
+    assert window.mode_box.currentData()=='full' and window.start_button.isEnabled()
+    assert (window.session.tester,window.session.dut)==identities and window.transport.port is port
+    assert not sent and not window.session.telemetry and not window.plot.points and not window.duty_plot.points
+    assert not window.last_sensor_counts and window.session.totals()['done']==0
+    assert window.detail.toPlainText().startswith('Выберите проверку')
+    assert all(r.state in ('not_tested','unavailable') for r in window.session.results.values())
+    assert window.board_view.drawing._states['can2']=='neutral'
+    assert old.read_bytes()==old_bytes
+    window.transport.port=None
+
+
+def test_reset_does_not_clear_results_if_saving_previous_report_fails(window,monkeypatch):
+    identify(window)
+    window.session.set_result('can.2','failed',2105,'Сохранить обязательно')
+    before=window.session.report()
+    def fail(_):raise OSError('Тест: запись недоступна')
+    monkeypatch.setattr(window.session,'save',fail)
+    window.reset_results()
+    assert window.session.report()==before and window.last_report is None
+
+
+@pytest.mark.parametrize('gate', ['test','heater','stop_id','stop_problem','restore'])
+def test_reset_cannot_bypass_active_operation_stop_or_cable_gate(window,gate):
+    identify(window)
+    if gate=='test':window.cycle.current='can.2'
+    elif gate=='heater':window.heater.active=True
+    elif gate=='stop_id':window.cycle.stop_id=99
+    elif gate=='stop_problem':window.cycle.stop_problem='STOP не подтверждён'
+    else:window.cycle.cable=dict(test='i2c.j4',other='i2c.j5',phase='restore',token='test',confirmed=True)
+    old=window.session.session_id
+    window.update_readiness()
+    assert not window.reset_button.isEnabled() and 'Сначала' in window.reset_button.toolTip()
+    window.reset_results()
+    assert window.session.session_id==old and window.last_report is None
+    window.cycle.current=None;window.heater.active=False;window.cycle.stop_id=None;window.cycle.stop_problem='';window.cycle.cable=None
+    window.update_readiness();assert window.reset_button.isEnabled()

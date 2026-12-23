@@ -448,6 +448,8 @@ class BoardView(QWidget):
         return test_scope(test) in ('chain', self._board())
 
     def _locations(self, test):
+        if self._session and test in self._session.by_id and not self._session.by_id[test].applicable:
+            return ()
         if not self._matches_board(test):
             return ()
         keys = test_sites(test, self._geometry_profile())
@@ -532,7 +534,7 @@ class BoardView(QWidget):
         known = {node.key: [] for node in nodes}
         unmapped = []
         for test in tests:
-            if test.optional or not self._matches_board(test.id):
+            if not test.applicable or test.optional or not self._matches_board(test.id):
                 continue
             locations = self._locations(test.id)
             if not locations:
@@ -582,6 +584,8 @@ class BoardView(QWidget):
         return Counter(self._status_kind(self._session.results[t.id],t.id) for t in tests)
 
     def _status_kind(self, result, test_id=''):
+        if test_id in self._session.by_id and not self._session.by_id[test_id].applicable:
+            return 'neutral'
         if result.evidence.get('not_measured'):
             return 'neutral'
         if (result.state == 'passed' and test_id in ('i2c.j4','i2c.j5') and self._profile == 'v2'
