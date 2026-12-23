@@ -10,6 +10,7 @@
 #include "dut_hardware.h"
 #include "build_id.h"
 #include "profile.h"
+#include "heater_control.h"
 #include "can_trace.h"
 
 MYBOX_CAN_TRACE_HOOKS()
@@ -28,7 +29,7 @@ bool connected=false;
 char uid[50]{};
 uint8_t encoded[bench::MAX_PAYLOAD+20];
 char json[bench::MAX_PAYLOAD+1];
-enum class Mode:uint8_t { Idle, UartRx, UartTx, Flow, Pwm, Can, Rcin, Stream, Selftest, SD, Heat, Manual, Stress, Safety };
+enum class Mode:uint8_t { Idle, UartRx, UartTx, Flow, Pwm, Can, Rcin, Stream, Selftest, SD, Heat, Manual, Stress, Safety, HeatControl };
 struct Work {
     Mode mode=Mode::Idle;
     uint32_t id=0, nonce=0, started=0, deadline=0, due=0, count=0, errors=0, rc_base=0, stable=0;
@@ -93,7 +94,7 @@ void result(const char *state,uint16_t code,const char *detail,const char *expec
     stop();
 }
 void info(uint8_t port,uint32_t id) {
-    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.12\",\"build_id\":\"%s\",\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
+    send(port,2,"{\"id\":%lu,\"ok\":true,\"role\":\"dut\",\"profile\":\"%s\",\"protocol\":3,\"uid\":\"%s\",\"version\":\"0.3.13\",\"build_id\":\"%s\",\"heater_target\":true,\"attempt_sync\":true,\"can_evidence\":true,\"imu_count\":%u,\"baro_count\":%u,\"pwm_channels\":%u,\"heater_imu\":%d,\"sensors_initialized\":%s}",
          (unsigned long)id,profile::NAME,uid,MYBOX_DUT_BUILD_ID,profile::IMUS,profile::BAROS,profile::OUTPUTS,profile::HEATER?int(profile::HEAT_IMU):-1,hw.initialized?"true":"false");
 }
 bool fresh(const DutSample &s,uint32_t now,uint32_t age) { return s.configured && s.count && now-s.last_ms<age; }
@@ -180,6 +181,17 @@ void run(const bench::Command &c) {
     }
     if(!strcmp(c.test,"ram.scratch")) { const bool ok=hw.ram_check(); result(ok?"passed":"failed",ok?0:3702,"RAM: выделенный участок, адресный и бегущий битовый шаблон"); return; }
     if(!strcmp(c.test,"osd.register")) { const bool ok=hw.osd_register(); result(ok?"passed":"failed",ok?0:3201,"OSD: запись и чтение VM0 с восстановлением"); return; }
+    if(!strcmp(c.test,"heater.control")) {
+        if(profile::V1 || profile::VIB || !bench::heater_target_valid(c.target_centi)) {
+            result("blocked",1001,"Цель ручного нагрева должна быть 40..45 C для Mini 1.2"); return;
+        }
+        if(!start_heater(false,225000)) { return; }
+        hw.heat_target=float(c.target_centi)*0.01f;
+        work.mode=Mode::HeatControl; work.deadline=work.started+225000;
+        send(control,3,"{\"event\":\"heater_ready\",\"uid\":\"%s\",\"id\":%lu,\"nonce\":%lu,\"target_centi\":%lu}",
+             uid,(unsigned long)work.id,(unsigned long)work.nonce,(unsigned long)c.target_centi);
+        return;
+    }
     if(!strcmp(c.test,"heater.warmup")) {
         if(!start_heater(false,225000)) { return; }
         work.mode=Mode::Heat; work.deadline=work.started+225000; work.baseline=hw.heat_sample().temperature; return;
@@ -239,6 +251,16 @@ void command(uint8_t port,const bench::Command &c) {
         stop_ack_port=port;
         return;
     }
+    if(!strcmp(c.op,"heater_target")) {
+        const auto &s=hw.heat_sample();
+        if(work.mode!=Mode::HeatControl || c.nonce!=work.nonce || strcmp(c.profile,profile::NAME) ||
+           !bench::heater_target_valid(c.target_centi) || !hw.heater_active() || hw.heat_fault ||
+           !fresh(s,now,250) || !isfinite(s.temperature) || s.temperature<0 || s.temperature>=50) {
+            ack(port,c.id,false,3105); return;
+        }
+        hw.heat_target=float(c.target_centi)*0.01f; // do not restart/extend the bounded action
+        ack(port,c.id,true); return;
+    }
     if(!strcmp(c.op,"set_control")) {
         if(c.port!=1 && c.port!=5) { ack(port,c.id,false,1001); return; }
         stop(); ack(port,c.id,true); control=c.port; return;
@@ -246,6 +268,9 @@ void command(uint8_t port,const bench::Command &c) {
     if(!c.nonce || c.id!=c.nonce) { ack(port,c.id,false,1007); return; }
     if(hw.job_busy()) { ack(port,c.id,false,1006); return; }
     if(!strcmp(c.op,"run")) {
+        if(!strcmp(c.test,"heater.control") && (work.mode!=Mode::Idle || strcmp(c.profile,profile::NAME))) {
+            ack(port,c.id,false,1006); return;
+        }
         ack(port,c.id,true); run(c); return;
     }
     stop(); work.id=c.id; work.nonce=c.nonce; work.started=now; work.deadline=now+5000;
@@ -287,6 +312,13 @@ void command(uint8_t port,const bench::Command &c) {
 void advance() {
     const uint32_t now=AP_HAL::millis();
     if(work.mode==Mode::Idle) return;
+    if(work.mode==Mode::HeatControl) {
+        const auto &feedback=hw.heat_sample();
+        if(hw.heat_fault) { result("failed",hw.heat_fault,"Ручной нагрев отключён защитой"); return; }
+        if(!fresh(feedback,now,250)) { result("failed",3105,"Устарела обратная связь ручного нагрева"); return; }
+        if(int32_t(now-work.deadline)>=0) { result("passed",0,"Окно регулирования 225 секунд завершено; нагрев отключён"); }
+        return;
+    }
     if(int32_t(now-work.deadline)>=0) {
         if(work.mode==Mode::Manual && work.announced) { result("blocked",9002,"30-секундное окно наблюдения истекло; повторите проверку"); return; }
         if(work.mode==Mode::Rcin) { result("failed",hw.rc_frames==work.rc_base?2401:2402,"RCIN: заданные кадры не получены за время проверки"); return; }
@@ -450,7 +482,7 @@ void setup() {
     uint8_t bytes[24]{}; uint8_t n=sizeof(bytes);
     if(hal.util->get_system_id_unformatted(bytes,n)) for(unsigned i=0;i<n && i<24;i++) snprintf(uid+2*i,sizeof(uid)-2*i,"%02X",bytes[i]);
     else strcpy(uid,"UID-unavailable");
-    bench_rtt::initialize("dut","0.3.12",uid,profile::NAME,MYBOX_DUT_BUILD_ID);
+    bench_rtt::initialize("dut","0.3.13",uid,profile::NAME,MYBOX_DUT_BUILD_ID);
     hw.begin(); hw.stop();
     hal.scheduler->register_timer_process(FUNCTOR_BIND(&guard,&Guard::tick,void));
 }

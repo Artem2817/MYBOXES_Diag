@@ -10,8 +10,8 @@ from bench_sources import pc_source_hash
 from build_dut import ROOT, PROFILES, source_hash, VERSION as DUT_VERSION
 from intelhex import verified_full_hex
 
-VERSION='0.3.6'
-TESTER_VERSION='0.3.5'
+VERSION='0.3.18'
+TESTER_VERSION='0.3.13'
 REPOSITORY='Artem2817/MYBOXES_Diag'
 BASE=f'https://github.com/{REPOSITORY}/releases/download/v{VERSION}/'
 
@@ -23,7 +23,20 @@ def sha(path):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--output',type=Path,default=ROOT/f'dist/release-{VERSION}')
+    parser.add_argument('--source-commit')
+    parser.add_argument('--tests-log',type=Path)
+    parser.add_argument('--previous-kit',type=Path)
     args=parser.parse_args()
+    config=json.loads((ROOT/'release.json').read_text(encoding='utf-8'))
+    if config['dut_profiles']==['v2']:
+        from export_mini12_release import export
+        import subprocess
+        commit=args.source_commit or subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip()
+        if not args.tests_log or not args.previous_kit:
+            parser.error('Mini 1.2 export requires --tests-log and --previous-kit')
+        result=export(ROOT,args.output,commit,args.tests_log,args.previous_kit)
+        print(json.dumps(result,ensure_ascii=False,indent=2))
+        return
     output=args.output.resolve()
     if output.exists() and any(output.iterdir()): raise ValueError('Use an empty export directory')
     output.mkdir(parents=True,exist_ok=True)

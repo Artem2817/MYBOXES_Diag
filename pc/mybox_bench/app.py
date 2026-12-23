@@ -11,11 +11,12 @@ import time
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
-    QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem,
+    QPlainTextEdit, QDoubleSpinBox, QPushButton, QSplitter, QTabWidget, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget, QHeaderView, QProgressBar)
 
 from . import VERSION
 from .board_view import BoardView
+from .heater import HeaterControl
 from .can_trace import detail_text
 from .catalog import PENDING_MODELS, PROFILES, RUN_PROFILES, TESTER_LABEL
 from .diagnosis import error_catalog, explain, handoff_block, recorded_actual, recovery_text
@@ -135,6 +136,8 @@ class Window(QMainWindow):
         self.connected_at = 0
         self.last_ui = 0
         self.run_in_progress = False
+        self.heater = HeaterControl(lambda:self.session, lambda *a,**k:self.send(*a,**k),
+                                    lambda:self.cycle.stop(), lambda:self.cycle.busy or bool(self.cycle.stop_problem))
         self.pending_setup = None
         self.focused_test = None
         self.last_report = None
@@ -209,7 +212,7 @@ class Window(QMainWindow):
         tools.addWidget(self.start_button)
         self.stop_button = QPushButton('Стоп')
         self.stop_button.setObjectName('stop')
-        self.stop_button.clicked.connect(lambda: self.cycle.stop())
+        self.stop_button.clicked.connect(self.stop_all)
         tools.addWidget(self.stop_button)
         self.repeat_button = QPushButton('Повторить выбранную проверку')
         self.repeat_button.clicked.connect(self.repeat)
@@ -354,6 +357,22 @@ class Window(QMainWindow):
             self.adc_labels[key] = value
             self.adc_raw_labels[key] = raw
         data_layout.addLayout(adc_row)
+        heater_row = QHBoxLayout()
+        heater_row.addWidget(QLabel('Цель подогрева, °C'))
+        self.heat_target = QDoubleSpinBox()
+        self.heat_target.setRange(40,45); self.heat_target.setDecimals(1); self.heat_target.setSingleStep(.5)
+        self.heat_target.setValue(40)
+        heater_row.addWidget(self.heat_target)
+        self.heat_apply = QPushButton('Включить / Применить цель')
+        self.heat_apply.clicked.connect(self.apply_heater)
+        heater_row.addWidget(self.heat_apply)
+        self.heat_off = QPushButton('Выключить подогрев')
+        self.heat_off.clicked.connect(self.heater.off)
+        heater_row.addWidget(self.heat_off)
+        data_layout.addLayout(heater_row)
+        self.heat_status = QLabel(self.heater.message)
+        self.heat_status.setWordWrap(True)
+        data_layout.addWidget(self.heat_status)
         self.sensor_table = QTableWidget(0, 3)
         self.sensor_table.setHorizontalHeaderLabels(['Узел', 'Измерения', 'Обновление'])
         self.sensor_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -451,7 +470,23 @@ class Window(QMainWindow):
             self.tabs.setCurrentIndex(0)
         self.update_readiness()
 
+    def apply_heater(self):
+        if not self.heat_target.hasAcceptableInput():
+            self.heater.message = 'Введите числовую цель 40–45 °C.'
+        else:
+            self.heater.apply(self.heat_target.value())
+        self.refresh_readings()
+        self.update_readiness()
+
+    def stop_all(self):
+        if self.heater.busy:
+            self.heater.off()
+        else:
+            self.cycle.stop()
+
     def launch_problem(self, test_id=None):
+        if self.heater.busy:
+            return 'Выполняется ручной нагрев; сначала нажмите «Выключить подогрев» и дождитесь STOP.'
         if self.cycle.stop_problem:
             return self.cycle.stop_problem
         if test_id and (test_id not in self.session.by_id or self.session.by_id[test_id].method == 'unavailable'):
@@ -461,6 +496,7 @@ class Window(QMainWindow):
     def update_readiness(self):
         if not hasattr(self, 'readiness_label') or not hasattr(self, 'table'):
             return
+        self.heat_off.setEnabled(bool(self.session.tester) or self.heater.busy)
         selected = self.selected_id()
         individual = self.mode_box.currentData() == 'selected'
         problem = self.launch_problem(selected if individual else None)
@@ -493,7 +529,7 @@ class Window(QMainWindow):
 
     def profile_changed(self):
         profile = self.profile_box.currentData()
-        if self.cycle.busy or profile not in RUN_PROFILES:
+        if self.cycle.busy or self.heater.busy or profile not in RUN_PROFILES:
             return
         self.pending_setup = None
         self.session.dut = None
@@ -546,6 +582,7 @@ class Window(QMainWindow):
         if self.transport.port:
             self.send('stop')
         self.transport.close()
+        self.heater.disconnected()
         self.session.tester = self.session.dut = None
         self.session.telemetry.clear()
         self.clear_charts()
@@ -613,6 +650,7 @@ class Window(QMainWindow):
             self.last_sensor_counts.clear()
         if frame.kind == 4 and body.get('source') == 'dut' and body.get('dut_uid') == (self.session.dut or {}).get('uid'):
             self.session.sensor(body)
+        self.heater.handle(frame)
         try:
             self.cycle.handle(frame)
         except (ValueError, TypeError) as error:
@@ -621,7 +659,7 @@ class Window(QMainWindow):
             self.log(f"{body.get('test')}: {body.get('state')}, код {body.get('code', 0)} — {body.get('detail', '')}")
         if body.get('event') in ('dut_link', 'control_handoff', 'dut_ready'):
             self.session.log(body['event'], **{key: value for key, value in body.items() if key != 'event'})
-        if body.get('role') == 'tester' or body.get('event') in ('dut_info', 'dut_link', 'result', 'error'):
+        if body.get('role') == 'tester' or body.get('event') in ('dut_info', 'dut_link', 'heater_ready', 'result', 'error'):
             self.refresh_results()
 
     def poll(self):
@@ -651,6 +689,7 @@ class Window(QMainWindow):
                 self.disconnect('Нет ответа тестера. Проверьте COM-порт и новый HEX тестера MBX3.', code=1010)
                 return
         self.cycle.tick()
+        self.heater.tick()
         if now-self.last_ui >= .2:
             self.last_ui = now
             self.refresh_results()
@@ -834,8 +873,8 @@ class Window(QMainWindow):
         self.port_box.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         self.refresh_button.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         row = self.table.currentRow()
-        self.stop_button.setEnabled(self.cycle.busy or bool(self.session.tester and self.cycle.stop_problem and not self.cycle.stop_id))
-        self.profile_box.setEnabled(not self.cycle.busy)
+        self.stop_button.setEnabled(self.heater.busy or self.cycle.busy or bool(self.session.tester and self.cycle.stop_problem and not self.cycle.stop_id))
+        self.profile_box.setEnabled(not self.cycle.busy and not self.heater.busy)
         manual_running = self.cycle.current and self.session.by_id[self.cycle.current].method == 'manual'
         self.action_panel.setVisible(bool(self.cycle.waiting_manual or manual_running))
         if self.cycle.current:
@@ -874,6 +913,11 @@ class Window(QMainWindow):
         self.select_test()
 
     def refresh_readings(self):
+        self.heat_status.setText(self.heater.message + ' Мощность ниже — команда duty, не измеренный ток.')
+        problem = self.heater.problem()
+        self.heat_apply.setEnabled(not problem)
+        self.heat_apply.setToolTip(problem or 'Явно запросить цель; без автоматического включения.')
+        self.heat_off.setEnabled(bool(self.session.tester) or self.heater.busy)
         for key, label in self.adc_labels.items():
             body, fresh = self.session.readings('adc.' + key)
             value = (body or {}).get('adc_voltage_v')
@@ -1052,6 +1096,7 @@ class Window(QMainWindow):
         if self.transport.port:
             self.send('stop')
         self.transport.close()
+        self.heater.disconnected()
         event.accept()
 
 

@@ -1,17 +1,15 @@
 {
   "schema": 3,
-  "bundle_version": "0.3.6",
-  "application_version": "0.3.6",
-  "firmware_version": "0.3.4",
-  "tester_firmware_version": "0.3.5",
+  "bundle_version": "0.3.18",
+  "application_version": "0.3.18",
+  "firmware_version": "0.3.13",
+  "tester_firmware_version": "0.3.13",
   "protocol": 3,
   "platform_commit": "d730fc57ba2bdba6a80551867e638af3bf05425e",
   "repository": "Artem2817/MYBOXES_Diag",
   "role": "v2_tester_and_board_specific_dut",
   "dut_profiles": [
-    "v1",
-    "v2",
-    "v2_vib"
+    "v2"
   ],
   "hardware_tested": false,
   "legacy_release": "v0.2.2"

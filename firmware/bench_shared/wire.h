@@ -71,7 +71,7 @@ struct Parser {
 
 // Flat commands only. No dynamic allocation, escaped keys, duplicate keys or unknown fields.
 struct Command {
-    uint32_t id = 0, port = 0, nonce = 0, baud = 115200, duration_ms = 1000, channel = 0;
+    uint32_t id = 0, port = 0, nonce = 0, baud = 115200, duration_ms = 1000, channel = 0, target_centi = UINT32_MAX;
     char op[24]{}, test[48]{}, profile[16]{}, answer[12]{};
     static void ws(const char *&p) { while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') { p++; } }
     static bool text(const char *&p, char *out, size_t cap) {
@@ -95,8 +95,8 @@ struct Command {
             if (!text(p, key, sizeof(key))) { return false; }
             ws(p); if (*p++ != ':') { return false; } ws(p);
             unsigned bit = 0;
-            const char *keys[] = {"id","op","test","profile","port","nonce","baud","duration_ms","channel","answer"};
-            for (unsigned i = 0; i < 10; i++) { if (!strcmp(key, keys[i])) { bit = 1U << i; break; } }
+            const char *keys[] = {"id","op","test","profile","port","nonce","baud","duration_ms","channel","answer","target_centi"};
+            for (unsigned i = 0; i < 11; i++) { if (!strcmp(key, keys[i])) { bit = 1U << i; break; } }
             if (!bit || (seen & bit)) { return false; }
             seen |= bit;
             const bool string = *p == '"';
@@ -116,7 +116,7 @@ struct Command {
                 if (!digits || bit == 2 || bit == 4 || bit == 8 || bit == 512) { return false; }
                 if (bit == 1) { id = value_n; } else if (bit == 16) { port = value_n; }
                 else if (bit == 32) { nonce = value_n; } else if (bit == 64) { baud = value_n; }
-                else if (bit == 128) { duration_ms = value_n; } else if (bit == 256) { channel = value_n; }
+                else if (bit == 128) { duration_ms = value_n; } else if (bit == 256) { channel = value_n; } else if (bit == 1024) { target_centi = value_n; }
             }
             ws(p); if (*p == ',') { p++; ws(p); if (*p == '}') { return false; } continue; }
             if (*p != '}') { return false; }

@@ -23,6 +23,7 @@ def dut_binary(tmp_path_factory):
 @pytest.mark.parametrize('scenario,state,code',[
     ('uart_rx_good','passed',0),('uart_rx_noise','failed',2002),('uart_tx_timing',None,None),
     ('uart_rx_extra','failed',2002),
+    ('heat_control_bound','passed',0),
     ('bad_profile','blocked',1001),('manual','needs_action',9002),('safety','passed',0),
     ('sd_error','failed',3304),('rcin_good','passed',0),('rcin_loss','passed',0),('guard_latched','blocked',1005),
     ('buffered_stop','needs_action',9002),

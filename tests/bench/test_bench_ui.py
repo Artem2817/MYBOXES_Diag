@@ -143,6 +143,74 @@ def test_no_equipment_never_starts_or_shows_green(window):
     assert all(label.text() == '— В' for label in window.adc_labels.values())
 
 
+def test_heater_buttons_require_fresh_capability_and_explicit_start_stop(window,monkeypatch):
+    identify(window)
+    window.session.tester['heater_target']=True
+    window.session.dut['heater_target']=True
+    window.session.sensor(dict(sensor='imu0',temperature_c=25.,sample_count=1,fresh=True))
+    sent=[]
+    monkeypatch.setattr(window,'send',lambda op,**f:sent.append((op,f)) or len(sent))
+    window.cycle.send=window.send
+    window.refresh_readings()
+    assert not sent and window.heat_apply.isEnabled()
+    window.heat_target.lineEdit().setText('NaN')
+    window.apply_heater()
+    assert not sent
+    window.heat_target.setValue(42)
+    window.heat_apply.click()
+    assert sent==[('run',dict(test='heater.control',profile='v2',target_centi=4200))]
+    assert not window.start_button.isEnabled() and not window.heat_apply.isEnabled()
+    window.on_frame(Frame(3,3,0,dict(event='heater_ready',request_id=1,dut_uid='DUT-FIXTURE',nonce=5,target_centi=4200)))
+    assert window.heater.active
+    window.heat_off.click()
+    assert sent[-1][0]=='stop' and not window.heater.busy
+    window.on_frame(Frame(3,4,0,dict(event='heater_ready',request_id=1,dut_uid='DUT-FIXTURE',nonce=5,target_centi=4200)))
+    assert not window.heater.busy
+
+
+def test_heater_cannot_take_automatic_test_and_closing_connected_window_sends_stop(window,monkeypatch):
+    identify(window)
+    window.session.tester['heater_target']=window.session.dut['heater_target']=True
+    window.session.sensor(dict(sensor='imu0',temperature_c=25.,sample_count=1,fresh=True))
+    sent=[]
+    monkeypatch.setattr(window,'send',lambda op,**f:sent.append((op,f)) or len(sent))
+    window.cycle.send=window.send
+    window.cycle.start(['heater.warmup'])
+    window.refresh_readings()
+    assert not window.heat_apply.isEnabled() and not window.heater.apply(40)
+    # A close also sends STOP when only the independent manual controller owns heat.
+    window.cycle.current=None
+    window.heater.active=True
+    window.transport.port=SimpleNamespace(close=lambda:None)
+    window.close()
+    assert sent[-1][0]=='stop' and not window.heater.busy
+
+
+def test_heater_off_writes_real_stop_frame_immediately_during_pending_and_after_ready(window):
+    from mybox_bench.protocol import Parser
+    identify(window)
+    window.session.tester['heater_target']=window.session.dut['heater_target']=True
+    window.session.sensor(dict(sensor='imu0',temperature_c=25.,sample_count=1,fresh=True))
+    wire=[]
+    class Port:
+        def write(self,data):wire.append(bytes(data));return len(data)
+        def close(self):pass
+    window.transport.port=Port()
+    window.refresh_readings()
+    for ready in (False,True):
+        window.cycle.stop_problem='';window.cycle.stop_id=None
+        window.apply_heater()
+        start=Parser().feed(wire[-1])[0].body
+        assert start['op']=='run' and start['test']=='heater.control' and start['target_centi']==4000
+        assert window.heater.busy and window.heat_off.isEnabled()
+        if ready:
+            window.on_frame(Frame(3,3,0,dict(event='heater_ready',request_id=start['id'],dut_uid='DUT-FIXTURE',nonce=5,target_centi=4000)))
+        window.heat_off.click()  # No sensor refresh or timer between start/ready and Off.
+        stop=Parser().feed(wire[-1])[0].body
+        assert stop['op']=='stop' and stop['id']==window.cycle.stop_id
+        assert not window.heater.busy and window.cycle.stop_problem
+
+
 @pytest.mark.parametrize('optional,key', [(False,'can.2'),(True,'heater.current')])
 def test_row_mouse_and_keyboard_only_select_while_explicit_button_opens_correct_board(window,optional,key):
     from PySide6.QtTest import QTest

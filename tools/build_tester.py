@@ -14,7 +14,7 @@ from bench_rtt_platform import bench_rtt_platform, verify_rtt_elf
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = 'd730fc57ba2bdba6a80551867e638af3bf05425e'
 BOARD = 'MBX_V2_Test'
-VERSION = '0.3.12'
+VERSION = '0.3.13'
 
 
 def main():

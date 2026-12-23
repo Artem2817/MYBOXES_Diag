@@ -51,7 +51,20 @@ int main(int argc,char **argv) {
  }
  call("{\"id\":1,\"op\":\"info\"}");
  ports[5]->tx.clear();
- if(!strcmp(scenario,"buffered_stop")) {
+ if(!strcmp(scenario,"heat_control_bound")) {
+  fake_ms=1000; hw.poll();
+  call("{\"id\":33,\"op\":\"run\",\"test\":\"heater.control\",\"profile\":\"v2\",\"nonce\":33,\"target_centi\":4000}");
+  if(work.mode!=Mode::HeatControl || hw.heat_target!=40) return 50;
+  const auto original_deadline=work.deadline;
+  fake_ms+=2000; hw.poll();
+  hw.heat_sample().temperature=44;
+  call("{\"id\":34,\"op\":\"heater_target\",\"profile\":\"v2\",\"nonce\":33,\"target_centi\":4500}");
+  if(work.deadline!=original_deadline || hw.heat_target!=45) return 51;
+  call("{\"id\":35,\"op\":\"heater_target\",\"profile\":\"v2\",\"nonce\":32,\"target_centi\":4100}");
+  if(hw.heat_target!=45) return 52;
+  fake_ms=original_deadline; hw.poll(); advance();
+  if(work.mode!=Mode::Idle || hw.heater_active()) return 53;
+ } else if(!strcmp(scenario,"buffered_stop")) {
   uint8_t inside[1000],outer[1100];
   const auto a=bench::encode(inside,1,1,fake_ms,"{\"id\":33,\"op\":\"run\",\"test\":\"osd.video\",\"profile\":\"v2\",\"nonce\":33}");
   const auto b=bench::encode(inside+a,1,2,fake_ms,"{\"id\":44,\"op\":\"stop\"}");

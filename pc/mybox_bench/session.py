@@ -286,7 +286,7 @@ class Session:
         html += f'<p>Сеанс: {display(self.session_id)}. Необязательных шагов без запуска: {counts["optional_not_run"]}.</p>'
         table = '<table><thead><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Результат</th></tr></thead><tbody>'
         timeline = [event for event in self.events if event.get('event') in
-                    ('operator_setup', 'setup_changed', 'dut_identity', 'dut_link', 'control_handoff', 'stop', 'stop_ack', 'dut_ready', 'stop_unconfirmed')]
+                    ('heater_command', 'heater_ready', 'heater_target_ack', 'heater_result', 'operator_setup', 'setup_changed', 'dut_identity', 'dut_link', 'control_handoff', 'stop', 'stop_ack', 'dut_ready', 'stop_unconfirmed')]
         html += table + ''.join(rows[False]) + '</tbody></table>'
         html += '<details><summary>Необязательные проверки</summary>' + table + ''.join(rows[True]) + '</tbody></table></details>'
         if timeline:

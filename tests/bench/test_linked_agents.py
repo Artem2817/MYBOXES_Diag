@@ -97,6 +97,31 @@ class Bench:
             child.wait(timeout=5)
 
 
+def test_real_agents_manual_target_updates_keep_deadline_stop_and_reject_bad_targets(tester_binary,dut_binary):
+    bench=Bench(tester_binary,dut_binary)
+    try:
+        bench.pc('discover',profile='v2')
+        for value in (0,3999,4501,0xffffffff):
+            rid=bench.pc('run',test='heater.control',profile='v2',target_centi=value)
+            assert any(f.kind==2 and f.body.get('id')==rid and f.body.get('ok') is False for f in bench.frames)
+        rid=bench.pc('run',test='heater.control',profile='v2',target_centi=4000)
+        assert any(f.body.get('event')=='heater_ready' and f.body.get('request_id')==rid for f in bench.frames)
+        for _ in range(10):bench.tick()
+        update=bench.pc('run',test='heater.control',profile='v2',target_centi=4500)
+        assert any(f.kind==2 and f.body.get('id')==update and f.body.get('ok') is True for f in bench.frames)
+        other=bench.pc('run',test='heater.warmup',profile='v2')
+        assert any(f.kind==2 and f.body.get('id')==other and f.body.get('ok') is False for f in bench.frames)
+        for _ in range(12):bench.tick()
+        heat=[f.body for f in bench.frames if f.kind==4 and f.body.get('sensor')=='heater']
+        assert heat and heat[-1]['target_c']==45 and heat[-1]['heater_active'] is True
+        stop=bench.pc('stop')
+        for _ in range(10):bench.tick()
+        assert any(f.kind==2 and f.body.get('id')==stop and f.body.get('ok') is True for f in bench.frames)
+        late=bench.pc('run',test='heater.control',profile='v2',target_centi=4200)
+        assert any(f.body.get('event')=='heater_ready' and f.body.get('request_id')==late for f in bench.frames)
+    finally:bench.close()
+
+
 def test_uart_roundtrip_handoff_and_manual_observation(tester_binary,dut_binary):
     bench=Bench(tester_binary,dut_binary)
     try:

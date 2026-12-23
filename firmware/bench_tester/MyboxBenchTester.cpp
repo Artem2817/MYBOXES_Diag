@@ -7,6 +7,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include "wire.h"
+#include "heater_control.h"
 #include "fields.h"
 #include "hardware.h"
 #include "build_id.h"
@@ -34,6 +35,8 @@ uint8_t control_port = 5, discovery_port = 5;
 bool dut_connected = false;
 bool dut_can_evidence = false;
 bool dut_attempt_sync = false;
+bool dut_heater_target = false;
+uint32_t heater_update_peer=0,heater_update_pc=0,heater_update_started=0;
 uint32_t last_pc_run = 0, pc_session = 0;
 bool manual_pending = false;
 struct Cleanup {
@@ -52,6 +55,7 @@ enum class Phase : uint8_t { Idle, Identity, Ready, UartReceive, PeerResult, Pwm
 struct Active {
     Phase phase = Phase::Idle;
     char test[48]{}, profile[16]{};
+    uint32_t target_centi = UINT32_MAX;
     uint32_t pc_id = 0, nonce = 0, started = 0, deadline = 0, guard_until = 0, next_can = 0;
     uint8_t port = 0, channel = 0, pwm_step = 0, old_control = 0;
     uint32_t pwm_first = 0, uart_bytes = 0;
@@ -250,6 +254,8 @@ void finish(const char *state, uint16_t code, const char *detail,
              (unsigned long)(is_i2c ? slave.addressed : 0), (unsigned long)(is_i2c ? slave.errors : 0),
              (unsigned long)active.can_replies,(unsigned long)can_delta,(unsigned long)active.can_errors,(unsigned long)can_after,
              dut_rx,dut_tx,active.can_peer_observed?"true":"false",tester_trace,dut_trace,tester_log,dut_log);
+    if(heater_update_pc) { reply(heater_update_pc,false,1005,"Нагрев завершён до подтверждения цели"); }
+    heater_update_pc=heater_update_peer=0;
     active.phase = Phase::Idle;
     if (interrupted_handoff) {
         // The DUT may already have moved, even if its acknowledgement never arrived.
@@ -362,6 +368,11 @@ void begin_target() {
         return;
     }
     active.nonce = next_id(); active.phase = Phase::PeerResult;
+    if(!strcmp(active.test,"heater.control")) {
+        send_peer_at(control_port,"{\"id\":%lu,\"op\":\"run\",\"test\":\"heater.control\",\"profile\":\"v2\",\"nonce\":%lu,\"target_centi\":%lu}",
+                     (unsigned long)active.nonce,(unsigned long)active.nonce,(unsigned long)active.target_centi);
+        return;
+    }
     if (!strncmp(active.test, "i2c.", 4)) {
         Slave &slave = !strcmp(active.test, "i2c.j11") ? bench_i2c4 : bench_i2c2;
         slave.reset(active.nonce);
@@ -422,6 +433,7 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
         dut_connected = true; control_port = port; last_peer = AP_HAL::millis();
         dut_can_evidence = fields.truth("can_evidence");
         dut_attempt_sync = fields.truth("attempt_sync");
+        dut_heater_target = fields.truth("heater_target") && !strcmp(profile,"v2");
         last_peer_uptime = bench::get32(parser.data + 12);
         discovery_id = 0;
         send_usb(3, "{\"event\":\"dut_info\",\"control_uart\":%u,\"info\":%s}", port, json);
@@ -451,6 +463,17 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
     }
     last_peer_uptime = peer_uptime;
     last_peer = AP_HAL::millis();
+    if(heater_update_peer && parser.kind()==2 && id==heater_update_peer) {
+        reply(heater_update_pc,fields.truth("ok"),fields.number("code"));
+        heater_update_pc=heater_update_peer=0;
+        return;
+    }
+    if(!strcmp(event,"heater_ready") && id==active.nonce && !strcmp(active.test,"heater.control") && active.phase==Phase::PeerResult) {
+        active.peer_ready=true;
+        send_usb(3,"{\"event\":\"heater_ready\",\"request_id\":%lu,\"nonce\":%lu,\"dut_uid\":\"%s\",\"target_centi\":%lu}",
+                 (unsigned long)active.pc_id,(unsigned long)active.nonce,dut_uid,(unsigned long)fields.number("target_centi"));
+        return;
+    }
     if (cleanup.peer_id && parser.kind() == 2 && id == cleanup.peer_id) {
         if (fields.truth("ok")) { cleanup_complete(); }
         else { cleanup_timeout(); }
@@ -574,6 +597,21 @@ void peer_frame(uint8_t port, bench::Parser &parser) {
 }
 
 void run(const bench::Command &command) {
+    if(!strcmp(command.test,"heater.control")) {
+        if(manual_pending || cleanup.required) {
+            reply(command.id,false,1006,"Дождитесь завершения проверки и подтверждения STOP"); return;
+        }
+        if(strcmp(command.profile,"v2") || !dut_connected || strcmp(dut_profile,"v2") ||
+           !dut_heater_target || !bench::heater_target_valid(command.target_centi)) {
+            reply(command.id,false,1001,"Ручная цель требует Mini 1.2 и поддержки heater_target; диапазон 40..45 C"); return;
+        }
+        if(active.phase!=Phase::Idle && !strcmp(active.test,"heater.control") && active.phase==Phase::PeerResult && active.peer_ready && !heater_update_pc) {
+            heater_update_peer=next_id(); heater_update_pc=command.id; heater_update_started=AP_HAL::millis();
+            send_peer_at(control_port,"{\"id\":%lu,\"op\":\"heater_target\",\"profile\":\"v2\",\"nonce\":%lu,\"target_centi\":%lu}",
+                         (unsigned long)heater_update_peer,(unsigned long)active.nonce,(unsigned long)command.target_centi);
+            return;
+        }
+    }
     if (active.phase != Phase::Idle) { reply(command.id, false, 1006, "Проверка уже выполняется"); return; }
     if (strcmp(command.profile, "v1") && strcmp(command.profile, "v2") && strcmp(command.profile, "v2_vib")) {
         reply(command.id, false, 1001, "Выберите ревизию платы"); return;
@@ -589,6 +627,7 @@ void run(const bench::Command &command) {
     }
     active = Active{};
     strncpy(active.test, command.test, sizeof(active.test)-1); strncpy(active.profile, command.profile, sizeof(active.profile)-1);
+    active.target_centi=command.target_centi;
     active.pc_id = command.id; active.started = AP_HAL::millis(); active.deadline = active.started + 8000;
     active.phase = Phase::PeerResult;
     reply(command.id, true);
@@ -600,7 +639,8 @@ void run(const bench::Command &command) {
     if (!strcmp(active.test, "dshot.capture") || !strcmp(active.test, "rcin.sbus")) {
         finish("unavailable", 9002, "Этот быстрый режим пока не реализован и не проверен на стенде"); return;
     }
-    if (!strcmp(active.test, "heater.warmup")) { active.deadline = active.started + 230000; }
+    if (!strcmp(active.test,"heater.control")) { active.deadline=active.started+230000; }
+    else if (!strcmp(active.test, "heater.warmup")) { active.deadline = active.started + 230000; }
     else if (!strcmp(active.test, "stress.combined")) { active.deadline = active.started + 40000; }
     else if (!strcmp(active.test, "sd.rw")) { active.deadline = active.started + 18000; }
     else if (!strcmp(active.test, "safety.button")) { active.deadline = active.started + 33000; }
@@ -616,7 +656,7 @@ void command(const bench::Command &c) {
             pc_session = c.nonce;
             last_pc_run = 0;
         }
-        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.12\",\"build_id\":\"%s\",\"uid\":\"%s\",\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
+        send_usb(2, "{\"id\":%lu,\"ok\":true,\"role\":\"tester\",\"profile\":\"v2_tester\",\"protocol\":3,\"version\":\"0.3.13\",\"build_id\":\"%s\",\"uid\":\"%s\",\"heater_target\":true,\"attempt_sync\":true,\"pwm_channels\":13,\"pwm_method\":\"gpio_irq_sequential\",\"dut_connected\":%s}",
                  (unsigned long)c.id, MYBOX_BENCH_BUILD_ID, uid, dut_connected ? "true" : "false"); return;
     }
     if (!strcmp(c.op, "ping")) { reply(c.id, true); return; }
@@ -760,7 +800,7 @@ void setup() {
     if (hal.util->get_system_id_unformatted(binary, size)) {
         for (unsigned i = 0; i < size && i < 24; i++) { snprintf(uid + i*2, sizeof(uid) - i*2, "%02X", binary[i]); }
     } else { strcpy(uid, "UID-unavailable"); }
-    bench_rtt::initialize("tester","0.3.12",uid,"v2_tester",MYBOX_BENCH_BUILD_ID);
+    bench_rtt::initialize("tester","0.3.13",uid,"v2_tester",MYBOX_BENCH_BUILD_ID);
     stop_hardware(); bench_i2c_start();
     last_pc = AP_HAL::millis();
     hal.scheduler->register_timer_process(FUNCTOR_BIND(&safety_timer, &SafetyTimer::tick, void));
@@ -800,6 +840,9 @@ void loop() {
                 do { peer_frame(i, peer_parser[i]); } while (peer_parser[i].consume());
             }
         }
+    }
+    if(heater_update_pc && uint32_t(now-heater_update_started)>2000) {
+        finish("blocked",1005,"Нет подтверждения изменения цели; нагрев остановлен");
     }
     measurement();
     if (cleanup.waiting) {
