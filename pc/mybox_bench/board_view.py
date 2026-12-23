@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import (
-    QComboBox, QFrame, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QPushButton,
+    QScrollArea, QFrame, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QPushButton,
     QSizePolicy, QSplitter, QVBoxLayout, QWidget,
 )
 
@@ -289,24 +289,27 @@ class BoardView(QWidget):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(7)
         bar = QHBoxLayout()
-        self.board_box = QComboBox()
-        self.board_box.addItem('Проверяемая плата', 'dut')
-        self.board_box.addItem(TESTER_LABEL, 'tester')
-        self.board_box.setAccessibleName('Сторона стенда')
-        self.face_box = QComboBox()
-        self.face_box.setAccessibleName('Вид платы')
+        self._face = 'top'
+        self._zoom = 1.
         self.unmapped_button = QPushButton('Проверки без места')
         self.unmapped_button.clicked.connect(self._select_unmapped)
-        bar.addWidget(self.board_box)
-        bar.addWidget(self.face_box)
+        bar.addWidget(QLabel('Проверяемая плата'))
+        self.zoom_out = QPushButton('−')
+        self.zoom_out.setToolTip('Уменьшить оба вида платы')
+        self.zoom_out.clicked.connect(lambda: self._set_zoom(self._zoom-.5))
+        self.zoom_reset = QPushButton('100%')
+        self.zoom_reset.setToolTip('Вернуть обычный масштаб обеих сторон')
+        self.zoom_reset.clicked.connect(lambda: self._set_zoom(1.))
+        self.zoom_in = QPushButton('+')
+        self.zoom_in.setToolTip('Увеличить оба вида; перемещайтесь полосами прокрутки')
+        self.zoom_in.clicked.connect(lambda: self._set_zoom(self._zoom+.5))
+        for button in (self.zoom_out,self.zoom_reset,self.zoom_in):bar.addWidget(button)
         bar.addStretch()
         bar.addWidget(self.unmapped_button)
         layout.addLayout(bar)
         self.active_label = QLabel()
         self.active_label.setWordWrap(True)
         layout.addWidget(self.active_label)
-        self.board_box.currentIndexChanged.connect(self._board_changed)
-        self.face_box.currentIndexChanged.connect(self._face_changed)
 
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
@@ -318,9 +321,24 @@ class BoardView(QWidget):
         self.board_caption.setWordWrap(True)
         self.board_caption.setStyleSheet('color:#a7bacb;font-size:12px')
         board_layout.addWidget(self.board_caption)
-        self.drawing = _BoardDrawing()
-        self.drawing.site_clicked.connect(self._select_location)
-        board_layout.addWidget(self.drawing, 1)
+        self.board_scroll = QScrollArea()
+        self.board_scroll.setWidgetResizable(True)
+        canvas = QWidget()
+        faces_layout = QHBoxLayout(canvas)
+        faces_layout.setContentsMargins(0,0,0,0)
+        self.drawings, self.face_panels = {}, {}
+        for face,title in (('top','Верхняя сторона'),('bottom','Нижняя сторона'),('vib','Дочерняя плата IMU')):
+            panel = QWidget();box = QVBoxLayout(panel);box.setContentsMargins(0,0,0,0)
+            caption = QLabel(title);caption.setAlignment(Qt.AlignmentFlag.AlignCenter);box.addWidget(caption)
+            drawing = _BoardDrawing()
+            drawing.site_clicked.connect(lambda key,side=face:self._select_face_location(side,key))
+            box.addWidget(drawing,1);faces_layout.addWidget(panel,1)
+            self.drawings[face],self.face_panels[face] = drawing,panel
+        self.drawing = self.drawings['top']
+        self.board_scroll.setWidget(canvas)
+        board_layout.addWidget(self.board_scroll, 1)
+        self._set_zoom(1.)
+        self._fill_faces()
         legend = QLabel('   '.join(f'<span style="color:{color}">{glyph} {text}</span>'
                                   for color, _, glyph, text in COLORS.values()))
         legend.setWordWrap(True)
@@ -372,43 +390,40 @@ class BoardView(QWidget):
         split.addWidget(card)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 2)
+        split.setSizes([900, 300])
         layout.addWidget(split, 1)
 
     def _board(self):
-        return self.board_box.currentData()
+        return 'dut'
 
     def _geometry_profile(self):
-        return 'v2' if self._board() == 'tester' else self._profile
+        return self._profile
 
     def _views(self):
         return board_views(self._geometry_profile())
 
     def _faces(self):
-        return self.face_box.currentData()
+        return self._face
 
     def _fill_faces(self):
-        old_face = self._faces()
-        self.face_box.blockSignals(True)
-        self.face_box.clear()
-        for face in self._views():
-            self.face_box.addItem(FACES[face], face)
-        self.face_box.setCurrentIndex(max(0, self.face_box.findData(old_face)))
-        self.face_box.blockSignals(False)
+        views = self._views()
+        for face,panel in self.face_panels.items():
+            panel.setVisible(face in views)
+            if face not in views:self.drawings[face].set_content((),(),{},'',(),False,face,self._profile)
+        if self._face not in views:self._face = next(iter(views),'top')
+        self.drawing = self.drawings.get(self._face,self.drawings['top'])
 
-    def _board_changed(self, _index):
-        if self._session is None:
-            return
-        self._fill_faces()
-        self._location = ''
-        self._show_unmapped = False
-        if self._focus:
-            self._follow(self._focus, choose_board=False)
-        self._draw()
+    def _set_zoom(self, value):
+        self._zoom = max(1.,min(3.,value))
+        for drawing in self.drawings.values():drawing.setMinimumSize(round(280*self._zoom),round(160*self._zoom))
+        self.zoom_reset.setText(f'{round(self._zoom*100)}%')
+        self.zoom_out.setEnabled(self._zoom>1.)
+        self.zoom_in.setEnabled(self._zoom<3.)
 
-    def _face_changed(self, _index):
-        self._location = ''
-        self._show_unmapped = False
-        self._draw()
+    def _select_face_location(self, face, key):
+        self._face = face
+        self.drawing = self.drawings[face]
+        self._select_location(key)
 
     def _select_location(self, key):
         self._focus = ''
@@ -470,12 +485,6 @@ class BoardView(QWidget):
         return self.has_test_location(test)
 
     def _follow(self, test, *, choose_board=True):
-        scope = test_scope(test)
-        if choose_board and scope in ('tester', 'dut') and scope != self._board():
-            self.board_box.blockSignals(True)
-            self.board_box.setCurrentIndex(self.board_box.findData(scope))
-            self.board_box.blockSignals(False)
-            self._fill_faces()
         self._focus = test
         locations = self._locations(test)
         current = (self._faces(), self._location)
@@ -484,9 +493,8 @@ class BoardView(QWidget):
             self._show_unmapped = True
             return
         face, self._location = current if current in locations else locations[0]
-        self.face_box.blockSignals(True)
-        self.face_box.setCurrentIndex(self.face_box.findData(face))
-        self.face_box.blockSignals(False)
+        self._face = face
+        self.drawing = self.drawings[face]
         self._show_unmapped = False
 
     def update_state(self, session, active_test='', selected_test=''):
@@ -546,7 +554,13 @@ class BoardView(QWidget):
         states = {key: _kind(total) for key, total in counts.items()}
         selected = self._focus or self._active
         active = tuple(key for drawn_face, key in self._locations(selected) if drawn_face == face) if selected else ()
-        self.drawing.set_content(nodes, board_mounts(profile, face), states, self._location, active, bool(nodes), face, profile)
+        for side,side_nodes in self._views().items():
+            side_counts = {node.key:self._counts([test for test in tests if test.applicable and not test.optional
+                           and (side,node.key) in self._locations(test.id)]) for node in side_nodes}
+            side_states = {key:_kind(total) for key,total in side_counts.items()}
+            side_active = tuple(key for drawn_face,key in self._locations(selected) if drawn_face==side) if selected else ()
+            self.drawings[side].set_content(side_nodes,board_mounts(profile,side),side_states,
+                self._location if side==face else '',side_active,bool(side_nodes),side,profile)
         self.board_caption.setText(board_note(profile))
         self.unmapped_button.setEnabled(bool(unmapped))
         self.unmapped_button.setText(f'Проверки без места ({len(unmapped)})')

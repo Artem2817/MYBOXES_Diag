@@ -826,3 +826,47 @@ def test_reset_cannot_bypass_active_operation_stop_or_cable_gate(window,gate):
     assert window.session.session_id==old and window.last_report is None
     window.cycle.current=None;window.heater.active=False;window.cycle.stop_id=None;window.cycle.stop_problem='';window.cycle.cable=None
     window.update_readiness();assert window.reset_button.isEnabled()
+
+
+def test_grouped_actions_navigation_reports_and_stop_remain_accessible_at_minimum_size(window):
+    from PySide6.QtTest import QTest
+    from PySide6.QtCore import Qt
+    identify(window);window.resize(1000,680);window.show();QApplication.processEvents()
+    assert window.port_box.parentWidget() is window.connection_group
+    assert window.mode_box.parentWidget() is window.run_controls
+    assert window.start_button.parentWidget() is window.run_controls
+    assert window.stop_button.parentWidget() is window.run_controls
+    assert window.setup_button.parentWidget() is window.preparation_page
+    assert not hasattr(window.board_view,'board_box') and window.board_view._board()=='dut'
+    window.board_view.update_state(window.session, selected_test='can.2')
+    assert window.board_view.has_test_location('can.2')
+    assert not window.board_view.has_test_location('tester.usb')
+    assert not hasattr(window.board_view,'face_box')
+    for face in ('top','bottom'):
+        view=window.board_view
+        assert not view.face_panels[face].isHidden()
+        key=view._views()[face][0].key
+        view.drawings[face].site_clicked.emit(key)
+        assert view._faces()==face and view._location==key
+        assert window.board_view._board()=='dut'
+    width=view.drawings['top'].minimumWidth();view.zoom_in.click()
+    assert view.drawings['top'].minimumWidth()>width
+    view.zoom_reset.click();assert view.drawings['top'].minimumWidth()==width
+    assert window.reset_button.parentWidget() is window.table.parentWidget().parentWidget()
+    window.tabs.setCurrentWidget(window.preparation_page)
+    assert window.setup_button.isVisible() and window.instructions.isVisible()
+    window.tabs.setCurrentIndex(0)
+    assert window.reports_button.isVisible() and not window.setup_button.isVisible()
+    window.mode_box.setFocus();QTest.keyClick(window.mode_box,Qt.Key.Key_Tab)
+    assert window.start_button.hasFocus()
+    window.save_report_action.trigger()
+    assert window.last_report and window.open_report_button.isEnabled()
+    sent=[];window.cycle.send=lambda *a,**k:sent.append((a,k)) or len(sent)
+    window.cycle.start(['i2c.j4'])
+    for i in range(window.tabs.count()):
+        window.tabs.setCurrentIndex(i);QApplication.processEvents()
+        assert window.stop_button.isVisible() and window.stop_button.isEnabled()
+        assert window.action_panel.isVisible() and window.continue_button.isVisible()
+        assert window.rect().contains(window.stop_button.mapTo(window,window.stop_button.rect().center()))
+    window.stop_button.click()
+    assert sent[-1][0][0]=='stop' and window.cycle.restore_pending
