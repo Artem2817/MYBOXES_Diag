@@ -111,19 +111,19 @@ void can_observation() {
          uid,(unsigned long)work.id,unsigned(work.channel),(unsigned long)received,(unsigned long)confirmed,trace);
 }
 
-bool start_heater(bool manual, uint32_t duration) {
+bool start_heater(bool manual, uint32_t duration, bool target_control=false) {
     const auto &s=hw.heat_sample();
     const uint32_t age=AP_HAL::millis()-s.last_ms;
-    if(hw.heater(manual,duration)) { return true; }
+    if(hw.heater(manual,duration,target_control)) { return true; }
     const char *reason=!s.configured || !s.count ? "Нет действительного измерения температуры" :
                        age>250 ? "Температура не обновилась за 250 мс" :
                        !isfinite(s.temperature) ? "Температура не является конечным числом" :
-                       s.temperature>42 ? "Температура выше 42 C при запуске нагрева" :
+                       s.temperature>(target_control?60:42) ? (target_control?"Температура выше 60 C при запуске нагрева":"Температура выше 42 C при запуске нагрева") :
                        s.temperature<0 ? "Температура ниже 0 C при запуске нагрева" : "Нагрев не разрешён";
     char actual[120];
     snprintf(actual,sizeof(actual),"imu=%u; temperature_c=%.2f; age_ms=%lu; sample_count=%lu",
              profile::HEAT_IMU,(double)s.temperature,(unsigned long)age,(unsigned long)s.count);
-    result("blocked",3105,reason,"configured IMU; sample age <=250 ms; start temperature 0..42 C",actual);
+    result("blocked",3105,reason,target_control?"configured IMU; age <=250 ms; start 0..60 C":"configured IMU; age <=250 ms; start 0..42 C",actual);
     return false;
 }
 
@@ -183,9 +183,9 @@ void run(const bench::Command &c) {
     if(!strcmp(c.test,"osd.register")) { const bool ok=hw.osd_register(); result(ok?"passed":"failed",ok?0:3201,"OSD: запись и чтение VM0 с восстановлением"); return; }
     if(!strcmp(c.test,"heater.control")) {
         if(profile::V1 || profile::VIB || !bench::heater_target_valid(c.target_centi)) {
-            result("blocked",1001,"Цель ручного нагрева должна быть 40..45 C для Mini 1.2"); return;
+            result("blocked",1001,"Цель ручного нагрева должна быть 40..60 C для Mini 1.2"); return;
         }
-        if(!start_heater(false,225000)) { return; }
+        if(!start_heater(false,225000,true)) { return; }
         hw.heat_target=float(c.target_centi)*0.01f;
         work.mode=Mode::HeatControl; work.deadline=work.started+225000;
         send(control,3,"{\"event\":\"heater_ready\",\"uid\":\"%s\",\"id\":%lu,\"nonce\":%lu,\"target_centi\":%lu}",
@@ -255,7 +255,7 @@ void command(uint8_t port,const bench::Command &c) {
         const auto &s=hw.heat_sample();
         if(work.mode!=Mode::HeatControl || c.nonce!=work.nonce || strcmp(c.profile,profile::NAME) ||
            !bench::heater_target_valid(c.target_centi) || !hw.heater_active() || hw.heat_fault ||
-           !fresh(s,now,250) || !isfinite(s.temperature) || s.temperature<0 || s.temperature>=50) {
+           !fresh(s,now,250) || !isfinite(s.temperature) || s.temperature<0 || s.temperature>=65) {
             ack(port,c.id,false,3105); return;
         }
         hw.heat_target=float(c.target_centi)*0.01f; // do not restart/extend the bounded action
@@ -463,7 +463,7 @@ void telemetry(uint32_t now) {
     } else if(slot<before_adc) {
         const auto &s=hw.heat_sample();
         const bool active=hw.heater_active();
-        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"heater\",\"imu_instance\":%u,\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"command_ms\":%lu,\"heater_active\":%s,\"target_c\":%.2f,\"temperature_c\":%.3f,\"output_percent\":%.1f,\"fault\":%u}",uid,profile::HEAT_IMU,(unsigned long)s.last_ms,(unsigned long)s.count,fresh(s,now,250)?"true":"false",(unsigned long)now,active?"true":"false",(double)hw.heat_target,(double)s.temperature,active?(double)hw.heat_output:0.0,hw.heat_fault);
+        send(control,4,"{\"uid\":\"%s\",\"sensor\":\"heater\",\"imu_instance\":%u,\"sample_ms\":%lu,\"sample_count\":%lu,\"fresh\":%s,\"command_ms\":%lu,\"heater_active\":%s,\"control_mode\":\"%s\",\"duty_limit_percent\":%u,\"target_c\":%.2f,\"temperature_c\":%.3f,\"output_percent\":%.1f,\"fault\":%u}",uid,profile::HEAT_IMU,(unsigned long)s.last_ms,(unsigned long)s.count,fresh(s,now,250)?"true":"false",(unsigned long)now,active?"true":"false",hw.heater_target_control()?"target":"automatic",hw.heater_target_control()?100U:65U,(double)hw.heat_target,(double)s.temperature,active?(double)hw.heat_output:0.0,hw.heat_fault);
     } else {
         const unsigned i=slot-before_adc;
         const char *names[]={"voltage","current","pressure","rssi"};

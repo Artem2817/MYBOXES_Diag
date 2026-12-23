@@ -101,7 +101,7 @@ class Plot(QWidget):
             return
         lo, hi = min(values), max(values)
         margin = max(0.1, (hi-lo)*.1)
-        lo, hi = (0, 65) if self.group == 'duty' else (lo-margin, hi+margin)
+        lo, hi = (0, 100) if self.group == 'duty' else (lo-margin, hi+margin)
         painter.drawText(12, 62, f'{hi:.1f}')
         painter.drawText(12, self.height()-29, f'{lo:.1f}')
         painter.drawText(76, self.height()-9, f'−{self.window_s} с')
@@ -360,7 +360,7 @@ class Window(QMainWindow):
         heater_row = QHBoxLayout()
         heater_row.addWidget(QLabel('Цель подогрева, °C'))
         self.heat_target = QDoubleSpinBox()
-        self.heat_target.setRange(40,45); self.heat_target.setDecimals(1); self.heat_target.setSingleStep(.5)
+        self.heat_target.setRange(40,60); self.heat_target.setDecimals(1); self.heat_target.setSingleStep(.5)
         self.heat_target.setValue(40)
         heater_row.addWidget(self.heat_target)
         self.heat_apply = QPushButton('Включить / Применить цель')
@@ -472,7 +472,7 @@ class Window(QMainWindow):
 
     def apply_heater(self):
         if not self.heat_target.hasAcceptableInput():
-            self.heater.message = 'Введите числовую цель 40–45 °C.'
+            self.heater.message = 'Введите числовую цель 40–60 °C.'
         else:
             self.heater.apply(self.heat_target.value())
         self.refresh_readings()
@@ -978,7 +978,8 @@ class Window(QMainWindow):
         if name == 'heater':
             fresh = self.session.command_fresh(name)
             stamp = body.get('command_ms', body.get('sample_count'))
-            readings.append(('duty', 'Команда ключа', body.get('output_percent'), 0, 65))
+            limit = 100 if body.get('control_mode') == 'target' and body.get('duty_limit_percent') == 100 else 65
+            readings.append(('duty', 'Команда ключа', body.get('output_percent'), 0, limit))
         else:
             stamp = body.get('sample_count')
             label = f'IMU{name[-1]}' if name.startswith('imu') else f'Барометр {name[-1]}'

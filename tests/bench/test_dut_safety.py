@@ -19,6 +19,13 @@ int main() {
  if(dut::guard_reason(20,0xfffffff0U,200,true,0xfffffff5U,25)!=0) return 8;
  if(dut::guard_reason(751,0xffffffffU,2000,false,0,0)!=1005) return 9;
  if(dut::guard_reason(1000,900,2000,false,0,NAN)!=0) return 10;
+ if(!dut::start_temperature_valid(60,true) || dut::start_temperature_valid(60.01f,true)) return 11;
+ if(dut::start_temperature_valid(NAN,true) || dut::start_temperature_valid(-0.1f,true)) return 12;
+ if(!dut::start_temperature_valid(42,false) || dut::start_temperature_valid(42.01f,false)) return 13;
+ if(dut::guard_reason(1000,900,2000,true,950,64.99f,dut::cutoff(true))!=0) return 14;
+ if(dut::guard_reason(1000,900,2000,true,950,65,dut::cutoff(true))!=3103) return 15;
+ if(dut::guard_reason(1000,900,2000,true,950,50,dut::cutoff(false))!=3103) return 16;
+ if(dut::duty_limit(true)!=1.0f || dut::duty_limit(false)!=0.65f) return 17;
 }
 ''')
     binary=tmp_path/('guard.exe' if sys.platform=='win32' else 'guard')

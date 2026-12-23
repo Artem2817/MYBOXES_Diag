@@ -40,7 +40,8 @@ public:
     bool pwm(uint8_t channel, uint16_t width, uint32_t duration);
     void indicator(uint8_t pin, uint32_t duration);
     bool safety_pressed();
-    bool heater(bool manual, uint32_t duration);
+    bool heater(bool manual, uint32_t duration, bool target_control=false);
+    bool heater_target_control() const { return heating && controlled_heat; }
     bool heater_active() const { return heating; }
     bool heater_is_off();
     bool imu_check(uint8_t index=0);
@@ -68,6 +69,7 @@ private:
     volatile uint32_t thermal_ms=0;
     volatile float thermal_c=0, heat_duty=0;
     bool manual_heat=false;
+    volatile bool controlled_heat=false;
     uint32_t heat_started=0, heater_updated=0;
     float heat_integral=0;
 };

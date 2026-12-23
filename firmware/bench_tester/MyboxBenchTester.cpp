@@ -603,7 +603,7 @@ void run(const bench::Command &command) {
         }
         if(strcmp(command.profile,"v2") || !dut_connected || strcmp(dut_profile,"v2") ||
            !dut_heater_target || !bench::heater_target_valid(command.target_centi)) {
-            reply(command.id,false,1001,"Ручная цель требует Mini 1.2 и поддержки heater_target; диапазон 40..45 C"); return;
+            reply(command.id,false,1001,"Ручная цель требует Mini 1.2 и поддержки heater_target; диапазон 40..60 C"); return;
         }
         if(active.phase!=Phase::Idle && !strcmp(active.test,"heater.control") && active.phase==Phase::PeerResult && active.peer_ready && !heater_update_pc) {
             heater_update_peer=next_id(); heater_update_pc=command.id; heater_update_started=AP_HAL::millis();

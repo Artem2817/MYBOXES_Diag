@@ -212,7 +212,7 @@ DutSample &DutHardware::heat_sample() { return imu_at(profile::HEAT_IMU); }
 bool DutHardware::take_guard_trip() { return guard_trip.exchange(false); }
 void DutHardware::stop_outputs() {
     for(unsigned i=0;i<2;i++) bench_rtt::quiet_before_cleanup(i);
-    armed=false; heating=false; heat_duty=heat_output=0;
+    armed=false; heating=false; controlled_heat=false; heat_duty=heat_output=0;
     hal.gpio->write(80,0); hal.gpio->write(77,0); hal.gpio->write(93,0); hal.gpio->write(91,1);
     for(unsigned i=0;i<profile::OUTPUTS;i++) { hal.rcout->write(i,0); hal.rcout->disable_ch(i); }
     hal.rcout->force_safety_on(); pwm_channel=-1; indicator_pin=0;
@@ -226,7 +226,7 @@ void DutHardware::stop() {
 void DutHardware::guard() {
     const uint32_t now=AP_HAL::millis();
     if(!armed) return;
-    const uint16_t reason=dut::guard_reason(now,lease,until,heating,thermal_ms,thermal_c);
+    const uint16_t reason=dut::guard_reason(now,lease,until,heating,thermal_ms,thermal_c,dut::cutoff(controlled_heat));
     if(reason) {
         if(reason==1005) guard_trip=true;
         else if(reason!=9002) heat_fault=reason;
@@ -247,13 +247,13 @@ bool DutHardware::pwm(uint8_t channel,uint16_t width,uint32_t duration) {
 }
 void DutHardware::indicator(uint8_t pin,uint32_t duration) { indicator_pin=pin; until=AP_HAL::millis()+duration; armed=true; }
 bool DutHardware::safety_pressed() { return hal.gpio->read(92)!=0; }
-bool DutHardware::heater(bool manual,uint32_t duration) {
+bool DutHardware::heater(bool manual,uint32_t duration,bool target_control) {
     if(!profile::HEATER) return false;
     const auto &feedback=heat_sample();
     const uint32_t now=AP_HAL::millis();
-    if(!feedback.configured || !feedback.count || now-feedback.last_ms>250 || !isfinite(feedback.temperature) || feedback.temperature<0 || feedback.temperature>42) return false;
+    if(!feedback.configured || !feedback.count || now-feedback.last_ms>250 || !dut::start_temperature_valid(feedback.temperature,target_control)) return false;
     heat_target=fmaxf(40,feedback.temperature+5); heat_target=fminf(45,heat_target);
-    heat_started=now; heat_integral=0; heat_fault=0; manual_heat=manual;
+    heat_started=now; heat_integral=0; heat_fault=0; manual_heat=manual; controlled_heat=target_control;
     thermal_ms=feedback.last_ms; thermal_c=feedback.temperature; until=now+duration; heating=true; armed=true; return true;
 }
 bool DutHardware::heater_is_off() { hal.gpio->write(80,0); return !heating && heat_output<0.01f && hal.gpio->read(80)==0; }
@@ -332,7 +332,7 @@ void DutHardware::poll() {
     if(heating && now-heater_updated>=100) {
         heater_updated=now;
         if(manual_heat) heat_duty=((now-heat_started)/3000)&1U?0.65f:0;
-        else { const float error=heat_target-feedback.temperature; heat_integral=fmaxf(0,fminf(0.65f,heat_integral+error*0.003f)); heat_duty=fmaxf(0,fminf(0.65f,error*0.15f+heat_integral)); }
+        else { const float error=heat_target-feedback.temperature; const float limit=dut::duty_limit(controlled_heat); heat_integral=fmaxf(0,fminf(limit,heat_integral+error*0.003f)); heat_duty=fmaxf(0,fminf(limit,error*0.15f+heat_integral)); }
         heat_output=heating?heat_duty*100:0;
     }
     if(osd_active && now-osd_next>=500) {

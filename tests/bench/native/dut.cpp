@@ -15,11 +15,11 @@ void DutHardware::poll() { if constexpr(profile::VIB) { imu_secondary.count++; b
 void DutHardware::guard() {}
 void DutHardware::heartbeat() { lease=fake_ms; }
 bool DutHardware::take_guard_trip() { bool v=fake_trip; fake_trip=false; return v; }
-void DutHardware::stop() { armed=heating=false; heat_output=0; }
+void DutHardware::stop() { controlled_heat=false; armed=heating=false; heat_output=0; }
 bool DutHardware::pwm(uint8_t,uint16_t,uint32_t) { armed=true; return true; }
 void DutHardware::indicator(uint8_t,uint32_t) { armed=true; }
 bool DutHardware::safety_pressed() { return fake_button; }
-bool DutHardware::heater(bool,uint32_t) { heating=armed=true; return true; }
+bool DutHardware::heater(bool,uint32_t,bool target_control) { controlled_heat=target_control; heating=armed=true; return true; }
 DutSample &DutHardware::heat_sample() { return imu_at(profile::HEAT_IMU); }
 bool DutHardware::heater_is_off() { return !heating; }
 bool DutHardware::imu_check(uint8_t index) { return imu_at(index).configured; }

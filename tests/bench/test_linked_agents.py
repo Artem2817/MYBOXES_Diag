@@ -101,7 +101,7 @@ def test_real_agents_manual_target_updates_keep_deadline_stop_and_reject_bad_tar
     bench=Bench(tester_binary,dut_binary)
     try:
         bench.pc('discover',profile='v2')
-        for value in (0,3999,4501,0xffffffff):
+        for value in (0,3999,6001,0xffffffff):
             rid=bench.pc('run',test='heater.control',profile='v2',target_centi=value)
             assert any(f.kind==2 and f.body.get('id')==rid and f.body.get('ok') is False for f in bench.frames)
         rid=bench.pc('run',test='heater.control',profile='v2',target_centi=4000)

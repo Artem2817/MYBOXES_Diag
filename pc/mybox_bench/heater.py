@@ -10,7 +10,7 @@ class HeaterControl:
         self.pending = None
         self.request_id = None
         self.uid = None
-        self.message = 'Нагрев не запрошен. Цель 40–45 °C, предел команды 65%, окно 225 с.'
+        self.message = 'Нагрев не запрошен. Цель 40–60 °C, предел команды 100%, окно 225 с.'
 
     @property
     def busy(self):
@@ -31,13 +31,13 @@ class HeaterControl:
         temperature = (body or {}).get('temperature_c')
         if not fresh or type(temperature) not in (int, float) or not math.isfinite(temperature):
             return 'Нет свежей достоверной температуры IMU0 (не старше 250 мс).'
-        if temperature < 0 or temperature >= 50 or not self.active and temperature > 42:
-            return 'Температура вне допуска: старт 0–42 °C; защита отключает нагрев при 50 °C.'
+        if temperature < 0 or temperature >= 65 or not self.active and temperature > 60:
+            return 'Температура вне допуска: старт 0–60 °C; защита отключает нагрев при 65 °C.'
         return ''
 
     def apply(self, target):
-        if type(target) not in (int, float) or not math.isfinite(target) or not 40 <= target <= 45:
-            self.message = 'Цель должна быть конечным числом от 40 до 45 °C.'
+        if type(target) not in (int, float) or not math.isfinite(target) or not 40 <= target <= 60:
+            self.message = 'Цель должна быть конечным числом от 40 до 60 °C.'
             return False
         problem = self.problem()
         if problem:
@@ -53,7 +53,7 @@ class HeaterControl:
         if kind == 'start':
             self.request_id, self.uid = request, (s.dut or {}).get('uid')
         self.message = f'Цель {target:.2f} °C запрошена; ожидается подтверждение DUT.'
-        s.log('heater_command', request_id=request, action=kind, target_c=target, dut_uid=self.uid)
+        s.log('heater_command', request_id=request, action=kind, target_c=target, dut_uid=self.uid, max_duty_percent=100, cutoff_c=65, duration_ms=225000)
         return True
 
     def off(self):
@@ -101,6 +101,6 @@ class HeaterControl:
             body, fresh = s.readings('imu0', .25)
             temperature = (body or {}).get('temperature_c')
             if ((s.dut or {}).get('uid') != self.uid or not fresh or type(temperature) not in (int,float)
-                    or not math.isfinite(temperature) or not 0 <= temperature < 50):
+                    or not math.isfinite(temperature) or not 0 <= temperature < 65):
                 self.off()
                 self.message = 'Утрачена достоверная температура/идентичность DUT; запрошен STOP.'

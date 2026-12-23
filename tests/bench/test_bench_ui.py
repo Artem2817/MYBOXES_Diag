@@ -211,6 +211,17 @@ def test_heater_off_writes_real_stop_frame_immediately_during_pending_and_after_
         assert not window.heater.busy and window.cycle.stop_problem
 
 
+def test_manual_duty_100_is_valid_only_with_explicit_target_mode(window):
+    identify(window)
+    assert window.heat_target.minimum()==40 and window.heat_target.maximum()==60
+    target=dict(sensor='heater',sample_count=1,sample_ms=1000,command_ms=1000,fresh=True,
+                temperature_c=60.,target_c=60.,heater_active=True,control_mode='target',duty_limit_percent=100,output_percent=100.)
+    window.session.sensor(target);window.refresh_readings()
+    assert window.duty_plot.points[('duty','Команда ключа')][-1][1]==100
+    assert window.record_chart('heater',{**target,'output_percent':100.01},True) is False
+    assert window.record_chart('heater',{**target,'control_mode':'automatic','output_percent':100.},True) is False
+
+
 @pytest.mark.parametrize('optional,key', [(False,'can.2'),(True,'heater.current')])
 def test_row_mouse_and_keyboard_only_select_while_explicit_button_opens_correct_board(window,optional,key):
     from PySide6.QtTest import QTest

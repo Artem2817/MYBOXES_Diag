@@ -17,13 +17,15 @@ def test_capture_first_fault_nonce_reset_quiet_once_before_dut_cleanup(tmp_path)
     fixture = fixture.replace('int main(int argc,char **argv)', 'int native_scenario(int argc,char **argv)')
     fixture = fixture.rstrip()[:-1] + '\n return 0;\n}\n'
     # Instrument the fake peripheral cleanup, preserving the production stop() order.
-    fixture = fixture.replace('void DutHardware::stop() { armed=heating=false; heat_output=0; }', r'''
+    cleanup = 'void DutHardware::stop() { controlled_heat=false; armed=heating=false; heat_output=0; }'
+    assert cleanup in fixture, 'Instrument the actual native cleanup implementation'
+    fixture = fixture.replace(cleanup, r'''
 void DutHardware::stop() {
     if(work.mode==Mode::Can) {
         assert(bench_rtt::state().capture[work.channel-1].valid);
         assert(!bench_rtt::state().context[work.channel-1].active);
     }
-    peripheral_cleaned=true; armed=heating=false; heat_output=0;
+    peripheral_cleaned=true; controlled_heat=false; armed=heating=false; heat_output=0;
 }''')
     (tmp_path/'build_id.h').write_text('#define MYBOX_DUT_BUILD_ID "host"\n')
     cpp = tmp_path/'capture.cpp'
