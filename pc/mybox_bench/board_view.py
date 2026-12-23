@@ -579,11 +579,16 @@ class BoardView(QWidget):
         self._show_results(rows, focus, note)
 
     def _counts(self, tests):
-        return Counter(self._status_kind(self._session.results[t.id]) for t in tests)
+        return Counter(self._status_kind(self._session.results[t.id],t.id) for t in tests)
 
-    def _status_kind(self, result):
+    def _status_kind(self, result, test_id=''):
+        if result.evidence.get('not_measured'):
+            return 'neutral'
+        if (result.state == 'passed' and test_id in ('i2c.j4','i2c.j5') and self._profile == 'v2'
+                and not result.evidence.get('cable_disconnected_by_operator')):
+            return 'neutral'
         if result.state == 'skipped' and any(result.evidence.get(key) for key in
-                                             ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed', 'optional_not_run')):
+                                             ('not_connected', 'operator_skipped', 'shared_i2c2', 'i2c4_scl_unconfirmed', 'optional_not_run')):
             return 'neutral'
         return STATUS_KIND.get(result.state, 'neutral')
 
@@ -606,7 +611,7 @@ class BoardView(QWidget):
         width = max(130, self.results.viewport().width() - self.results.verticalScrollBar().sizeHint().width() - 13)
         for test in tests:
             result = self._session.results[test.id]
-            ink, _, glyph, _ = COLORS[self._status_kind(result)]
+            ink, _, glyph, _ = COLORS[self._status_kind(result,test.id)]
             direction = direction_label(result.direction)
             status = f'{result_label(result)} · код {result.code}' if result.code else result_label(result)
             subline = f'{status} · {direction}' if direction and direction not in test.title else status

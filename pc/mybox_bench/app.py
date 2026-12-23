@@ -137,7 +137,7 @@ class Window(QMainWindow):
         self.last_ui = 0
         self.run_in_progress = False
         self.heater = HeaterControl(lambda:self.session, lambda *a,**k:self.send(*a,**k),
-                                    lambda:self.cycle.stop(), lambda:self.cycle.busy or bool(self.cycle.stop_problem))
+                                    lambda:self.cycle.stop(), lambda:self.cycle.busy or self.cycle.restore_pending or bool(self.cycle.stop_problem))
         self.pending_setup = None
         self.focused_test = None
         self.last_report = None
@@ -316,8 +316,17 @@ class Window(QMainWindow):
         action.addWidget(self.action_text)
         buttons = QHBoxLayout()
         self.continue_button = QPushButton('Продолжить')
-        self.continue_button.clicked.connect(self.cycle.continue_step)
+        self.continue_button.clicked.connect(lambda: self.cycle.continue_step())
+        size_policy = self.continue_button.sizePolicy()
+        size_policy.setRetainSizeWhenHidden(True)
+        self.continue_button.setSizePolicy(size_policy)
         buttons.addWidget(self.continue_button)
+        self.restore_button = QPushButton('Подключил обратно — продолжить')
+        restore_policy = self.restore_button.sizePolicy()
+        restore_policy.setRetainSizeWhenHidden(True)
+        self.restore_button.setSizePolicy(restore_policy)
+        self.restore_button.clicked.connect(self.restore_current_cable)
+        buttons.addWidget(self.restore_button)
         self.pass_button = QPushButton('Исправно')
         self.pass_button.clicked.connect(lambda: self.cycle.manual('pass'))
         buttons.addWidget(self.pass_button)
@@ -325,7 +334,7 @@ class Window(QMainWindow):
         self.fail_button.clicked.connect(lambda: self.cycle.manual('fail'))
         buttons.addWidget(self.fail_button)
         self.skip_button = QPushButton('Пропустить')
-        self.skip_button.clicked.connect(self.cycle.skip)
+        self.skip_button.clicked.connect(lambda: self.cycle.skip())
         buttons.addWidget(self.skip_button)
         buttons.addStretch()
         action.addLayout(buttons)
@@ -430,12 +439,21 @@ class Window(QMainWindow):
         self.duty_plot.points.clear()
 
     def update_board(self):
-        self.board_view.update_state(self.session, self.cycle.current or '', self.selected_id() or '')
+        self.board_view.update_state(self.session, self.cycle.cable['other'] if self.cycle.cable and self.cycle.cable['phase'] != 'test' else self.cycle.current or '', self.selected_id() or '')
+        if self.cycle.cable and self.cycle.cable['phase'] != 'test':
+            self.board_view.active_label.setText(self.cycle.cable_prompt)
         self.board_view.update_launch(self.launch_problem, self.cycle.busy)
 
     def run_board_test(self, test_id):
         if not self.cycle.busy and not self.launch_problem(test_id):
             self.begin_selected(test_id)
+
+    def restore_current_cable(self):
+        token = self.restore_button.property('cable_token')
+        valid = self.cycle.restore_pending and token == self.cycle.cable['token']
+        self.cycle.restore_cable(token)
+        if valid and not self.cycle.busy:
+            self.save_report()
 
     def open_check_on_board(self, checked=False):
         # QPushButton.clicked(bool) is not a table row index.
@@ -485,6 +503,8 @@ class Window(QMainWindow):
             self.cycle.stop()
 
     def launch_problem(self, test_id=None):
+        if self.cycle.restore_pending:
+            return 'Верните временно снятый кабель и нажмите «Подключил обратно — продолжить».'
         if self.heater.busy:
             return 'Выполняется ручной нагрев; сначала нажмите «Выключить подогрев» и дождитесь STOP.'
         if self.cycle.stop_problem:
@@ -500,15 +520,19 @@ class Window(QMainWindow):
         selected = self.selected_id()
         individual = self.mode_box.currentData() == 'selected'
         problem = self.launch_problem(selected if individual else None)
-        if individual and not selected:
+        busy_reason = ('Выполняется проверка: ' + self.session.by_id[self.cycle.current].title + '. Дождитесь завершения или нажмите «Стоп».') if self.cycle.busy and not self.cycle.restore_pending else ''
+        if self.cycle.cable and self.cycle.cable['phase'] == 'disconnect':
+            busy_reason = 'Ожидается отключение второго кабеля. Нажмите «Отключил — проверить» или «Стоп».'
+        problem = busy_reason or problem
+        if individual and not selected and not problem:
             problem = 'Выберите строку на вкладке «Проверки».'
-        text = 'Идёт проверка — подготовку и профиль можно менять после остановки.' if self.cycle.busy else (
+        text = (
             'Не готово: ' + (self.dut_notice if not self.session.dut and self.session.tester and self.dut_notice else problem)
             if problem else 'Готово: ' + (self.session.by_id[selected].title if individual else PROFILES[self.session.profile] + ', полный прогон') + '. Можно запускать.')
         self.readiness_label.setText(text)
         self.start_button.setEnabled(not self.cycle.busy and not problem)
         self.start_button.setToolTip(problem or 'Запустить выбранный объём проверки')
-        retry_problem = self.launch_problem(selected) if selected else 'Выберите строку проверки.'
+        retry_problem = busy_reason or self.launch_problem(selected) or ('' if selected else 'Выберите строку проверки.')
         self.repeat_button.setEnabled(not self.cycle.busy and not retry_problem)
         self.repeat_button.setToolTip(retry_problem or explain(self.session.by_id[selected], self.session.results[selected], self.session.profile)['retry'])
         self.mode_box.setEnabled(not self.cycle.busy)
@@ -529,7 +553,7 @@ class Window(QMainWindow):
 
     def profile_changed(self):
         profile = self.profile_box.currentData()
-        if self.cycle.busy or self.heater.busy or profile not in RUN_PROFILES:
+        if self.cycle.busy or self.cycle.restore_pending or self.heater.busy or profile not in RUN_PROFILES:
             return
         self.pending_setup = None
         self.session.dut = None
@@ -735,6 +759,7 @@ class Window(QMainWindow):
             self.session.setup = dict(setup)
             self.pending_setup = None
         self.log('Условия подключения сохранены для следующих запусков. Текущие результаты не изменены.')
+        self.update_readiness()
 
     def ask_setup(self, *, start_run=True):
         dialog = QDialog(self)
@@ -749,9 +774,6 @@ class Window(QMainWindow):
         entries = [('sd', 'microSD вставлена в проверяемую плату'),
                    ('pwm', 'Гребёнки PWM соединены косой'),
                    ('rcin', 'Кабель RCIN подключён')]
-        if self.session.profile == 'v2':
-            entries.append(('all_i2c', 'Подключены все внешние I²C, включая оба выхода общей шины I²C2'))
-            entries.append(('i2c4_scl_confirmed', 'На GPS2 I²C4 подтверждена подтяжка SCL на обеих платах'))
         boxes = {}
         current = self.pending_setup if self.pending_setup is not None else self.session.setup
         for key, title in entries:
@@ -852,7 +874,8 @@ class Window(QMainWindow):
                   'blocked': '#f0ca75', 'cancelled': '#f0ca75', 'skipped': '#f0ca75'}
         for row, test in enumerate(self.session.tests):
             result = self.session.results[test.id]
-            detail = handoff_block(test, result, self.session.profile) or result.detail
+            info = explain(test, result, self.session.profile)
+            detail = handoff_block(test, result, self.session.profile) or (info['summary'] if test.id.startswith('i2c.') and result.state in ('passed','failed') else result.detail)
             for col, value in enumerate([test.title, result_label(result), str(result.code) if result.code else '—', detail]):
                 item = self.table.item(row, col)
                 if item is None:
@@ -861,8 +884,8 @@ class Window(QMainWindow):
                 if item.text() != value:
                     item.setText(value)
                 item.setToolTip(value)
-                neutral = result.state == 'skipped' and any(result.evidence.get(key) for key in
-                                                            ('not_connected', 'shared_i2c2', 'i2c4_scl_unconfirmed', 'optional_not_run'))
+                neutral = result.evidence.get('not_measured') or result.state == 'skipped' and any(result.evidence.get(key) for key in
+                                                            ('not_connected', 'operator_skipped', 'shared_i2c2', 'i2c4_scl_unconfirmed', 'optional_not_run'))
                 item.setForeground(QColor('#9badbe' if neutral else colors.get(result.state, '#9badbe')))
         counts = self.session.totals(optional=show_optional)
         done = counts['done']
@@ -874,9 +897,9 @@ class Window(QMainWindow):
         self.refresh_button.setEnabled(not bool(self.transport.port) and not bool(self.session.tester))
         row = self.table.currentRow()
         self.stop_button.setEnabled(self.heater.busy or self.cycle.busy or bool(self.session.tester and self.cycle.stop_problem and not self.cycle.stop_id))
-        self.profile_box.setEnabled(not self.cycle.busy and not self.heater.busy)
+        self.profile_box.setEnabled(not self.cycle.busy and not self.cycle.restore_pending and not self.heater.busy)
         manual_running = self.cycle.current and self.session.by_id[self.cycle.current].method == 'manual'
-        self.action_panel.setVisible(bool(self.cycle.waiting_manual or manual_running))
+        self.action_panel.setVisible(bool(self.cycle.cable or self.cycle.waiting_manual or manual_running))
         if self.cycle.current:
             test = self.session.by_id[self.cycle.current]
             self.action_text.setText(test.prompt or self.session.results[test.id].detail)
@@ -894,11 +917,27 @@ class Window(QMainWindow):
             self.pass_button.setVisible(self.cycle.awaiting_confirmation)
             self.fail_button.setVisible(self.cycle.awaiting_confirmation)
             self.skip_button.setVisible(self.cycle.waiting_manual)
+        self.restore_button.setVisible(self.cycle.restore_pending)
+        self.restore_button.setEnabled(self.cycle.restore_pending)
+        self.restore_button.setProperty('cable_token', self.cycle.cable['token'] if self.cycle.cable else '')
+        if self.cycle.cable:
+            waiting_cable = self.cycle.cable['phase'] != 'test'
+            self.action_text.setText(self.cycle.cable_prompt if waiting_cable else 'Проверяем ' + self.session.by_id[self.cycle.current].title)
+            self.continue_button.setText('Отключил — проверить')
+            self.continue_button.setVisible(self.cycle.cable['phase'] == 'disconnect')
+            self.continue_button.setEnabled(self.cycle.cable['phase'] == 'disconnect')
+            self.pass_button.hide(); self.fail_button.hide()
+            self.skip_button.setVisible(self.cycle.cable['phase'] == 'disconnect')
+        else:
+            self.continue_button.setText('Продолжить')
+            self.continue_button.setEnabled(True)
         if self.session.tester:
             dut = self.session.dut
             self.connection_label.setText(TESTER_LABEL + ' · HEX '+str(self.session.tester.get('version', '—'))+'  ·  ' + ('Плата: '+PROFILES[self.session.profile]+' · HEX '+str(dut.get('version','—'))+' · UID '+str(dut['uid']) if dut else self.dut_notice or dut_problem(None, self.session.profile)))
         self.footer.setText(f'Завершено: {done}/{total} · Проверено: {counts["passed"]} · Оператор: {counts["manual_passed"]} · Ошибок: {failed} · Нет условий: {counts["blocked"]} · Пропущено: {counts["skipped"]} · Недоступно: {counts["unavailable"]} · {VERSION}')
-        if self.cycle.current:
+        if self.cycle.restore_pending:
+            self.run_label.setText('Результат проверки сохранён. Верните кабель и подтвердите возврат, чтобы продолжить.')
+        elif self.cycle.current:
             self.run_label.setText(('Нужно действие: ' if self.cycle.waiting_manual else 'Проверяется: ') + self.session.by_id[self.cycle.current].title)
         elif done:
             self.run_label.setText('Проверка завершена. ' + ('Есть ошибки или невыполненные шаги — выберите строку для подробностей.' if failed or counts['blocked'] or counts['skipped'] or counts['cancelled'] else 'Результаты сохранены; недоступные режимы указаны отдельно.'))
@@ -1040,6 +1079,7 @@ class Window(QMainWindow):
             matches = key == 'all' or (key == 'problems' and state in ('failed','manual_failed','blocked','cancelled')) or (key == 'actions' and state in ('needs_action','running'))
             visible = test.optional == show_optional and (matches or self.cycle.current == test.id)
             self.table.setRowHidden(row, not visible)
+        self.update_readiness()
 
     def update_instructions(self):
         profile = self.session.profile
@@ -1073,8 +1113,8 @@ class Window(QMainWindow):
                   'Соедините земли гребёнок. Питающие ряды между платами не соединяйте.']
         if profile == 'v1':
             lines.append('PWM14: выход полётника Mini 1.1 → осциллограф (J10/2), 50 Гц, 1500 мкс.')
-        lines += ['', ('I²C для Mini 1.2 ↔ Mini 1.2: все жгуты могут оставаться на месте. GPS1 и отдельный выход '
-                       'дают один результат по общей I²C2. Для проверки конкретной ветви изолируйте вторую.'
+        lines += ['', ('I²C для Mini 1.2 ↔ Mini 1.2: программа по очереди проверяет GPS1 и отдельное гнездо I²C2. '
+                       'Следуйте остановкам для отключения и возврата одного кабеля. Все остальные кабели остаются подключёнными.'
                        if profile == 'v2' else 'I²C: подключайте одну пару за раз в порядке строк ниже.'),
                   f'{i2c_label("j5")}: SCL 2↔2, SDA 3↔3.',
                   f'{i2c_label("j4")} и {i2c_label("j11")}: SCL 4↔4, SDA 5↔5. UART и GND можно оставить.',

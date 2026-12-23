@@ -127,7 +127,7 @@ def explain(test, result, profile):
         pins = '2↔2 SCL, 3↔3 SDA' if port == 'j5' else '4↔4 SCL, 5↔5 SDA'
         checks = [f'{node}: {pins}, общий GND.']
         if result.evidence.get('shared_i2c2'):
-            checks.append('Параллельные GPS1 и I²C2 проверялись общей шиной. Чтобы различить ветви, оставьте одну из них.')
+            checks.append('Параллельные GPS1 и I²C2 проверялись общей шиной. Для отдельного результата выполните новую проверку разъёма по подсказкам.')
         if port == 'j11' and profile == 'v2':
             checks.insert(0, GPS2_I2C_NOTE + ' ' + MINI12_I2C4_SCL)
     elif key.startswith('pwm.'):
@@ -189,6 +189,13 @@ def explain(test, result, profile):
         summary = code.get('message_ru', f'Неизвестный код {result.code}; сохранены исходные данные устройства')
     else:
         summary = ''
+    if key.startswith('i2c.'):
+        if result.state == 'failed' and result.code == 2201:
+            summary = node + ': нет ответа по I²C'
+        elif result.state == 'passed':
+            summary = node + ': обмен по I²C подтверждён'
+            if key in ('i2c.j4', 'i2c.j5') and profile == 'v2' and not result.evidence.get('cable_disconnected_by_operator'):
+                summary += '; в архиве нет подтверждения отключения второго кабеля, отдельный разъём не подтверждён'
     contract = code.get('diagnostic_ru', {})
     conclusion, alternatives, discriminate = _interpret(test, result, profile, transfer_note, contract)
     if result.code and not code and problem:

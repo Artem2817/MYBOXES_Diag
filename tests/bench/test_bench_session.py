@@ -285,24 +285,27 @@ def test_archived_mini_11_roundtrips_with_correct_display_name():
     assert 'MYBOX DIAG · Mini 1.1' in archived.html_report()
 
 
-def test_v2_connected_setup_skips_only_missing_equipment_and_declares_shared_i2c():
-    s = identified()
-    s.setup = {'sd': False, 'pwm': False, 'rcin': True, 'all_i2c': True}
-    sent = []
-    cycle = Cycle(s, lambda op, **args: sent.append((op, args)) or len(sent))
-    cycle.full_run = True
-    cycle.queue = ['pwm.1', 'rcin.ppm', 'sd.rw', 'stress.combined', 'i2c.j5', 'i2c.j4', 'i2c.j11', 'uart.j11.tx']
+def test_legacy_i2c_setup_does_not_skip_connectors_or_gps2_attempt():
+    s=identified();s.setup={'sd':False,'pwm':False,'rcin':True,'all_i2c':True,'i2c4_scl_confirmed':False}
+    sent=[];cycle=Cycle(s,lambda op,**args:sent.append((op,args)) or len(sent))
+    cycle.full_run=True
+    cycle.queue=['pwm.1','rcin.ppm','sd.rw','stress.combined','i2c.j4','i2c.j5','i2c.j11','uart.j11.tx']
     cycle._next()
-    assert cycle.current == 'rcin.ppm'
-    assert s.results['pwm.1'].evidence == {'not_connected': True}
-    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': 'rcin.ppm', 'request_id': 1, 'state': 'passed'}))
-    assert cycle.current == 'i2c.j5' and not cycle.waiting_manual
-    cycle.handle(Frame(3, 0, 0, {'event': 'result', 'test': 'i2c.j5', 'request_id': 2, 'state': 'passed'}))
-    assert cycle.current == 'uart.j11.tx'
-    assert s.results['i2c.j5'].state == 'passed' and s.results['i2c.j5'].evidence == {'shared_i2c2': True}
-    assert s.results['i2c.j4'].state == 'skipped' and s.results['i2c.j4'].evidence == {'shared_i2c2': True}
-    assert s.results['i2c.j11'].evidence == {'i2c4_scl_unconfirmed': True}
-    assert s.results['sd.rw'].state == s.results['stress.combined'].state == 'skipped'
+    assert cycle.current=='rcin.ppm' and s.results['pwm.1'].evidence=={'not_connected':True}
+    cycle.handle(Frame(3,0,0,{'event':'result','test':'rcin.ppm','request_id':cycle.pending_id,'state':'passed'}))
+    for key in ('i2c.j4','i2c.j5'):
+        assert cycle.current==key and cycle.waiting_manual and cycle.cable['phase']=='disconnect'
+        token=cycle.cable['token'];cycle.continue_step()
+        cycle.handle(Frame(3,0,0,{'event':'result','test':key,'request_id':cycle.pending_id,'state':'passed'}))
+        assert cycle.restore_pending and cycle.current==key
+        assert s.results[key].state=='passed' and s.results[key].evidence['cable_disconnected_by_operator']
+        assert 'shared_i2c2' not in s.results[key].evidence
+        cycle.restore_cable(token)
+        assert s.results[key].evidence['cable_restored_by_operator']
+    assert cycle.current=='i2c.j11' and not cycle.waiting_manual
+    cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j11','request_id':cycle.pending_id,'state':'failed','code':2201}))
+    assert cycle.current=='uart.j11.tx' and s.results['i2c.j11'].code==2201
+    assert s.results['sd.rw'].state==s.results['stress.combined'].state=='skipped'
 
 
 def test_selected_service_uart_first_checks_both_directions_of_the_reserve():

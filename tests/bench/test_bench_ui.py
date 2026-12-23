@@ -42,6 +42,8 @@ def edit_connected_dialog(window,monkeypatch,expected,changes=None,accept=True):
         dialog=QApplication.activeModalWidget()
         try:
             assert dialog is not None
+            assert dialog.findChild(QCheckBox,'setup_all_i2c') is None
+            assert dialog.findChild(QCheckBox,'setup_i2c4_scl_confirmed') is None
             boxes={key:dialog.findChild(QCheckBox,'setup_'+key) for key in expected}
             assert all(boxes[key].isChecked()==value for key,value in expected.items())
             assert dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).text()=='Сохранить'
@@ -58,7 +60,7 @@ def edit_connected_dialog(window,monkeypatch,expected,changes=None,accept=True):
 
 def test_connected_dialog_reopens_current_values_cancel_and_save_do_not_start_or_clear(window,monkeypatch):
     identify(window)
-    setup={'sd':False,'pwm':True,'rcin':False,'all_i2c':True,'i2c4_scl_confirmed':True}
+    setup={'sd':False,'pwm':True,'rcin':False}
     window.session.setup=dict(setup)
     window.session.set_result('sd.rw','skipped',detail='microSD отсутствует',evidence={'not_connected':True})
     window.tabs.setCurrentIndex(0)
@@ -88,11 +90,11 @@ def test_connected_dialog_reopens_current_values_cancel_and_save_do_not_start_or
 
 def test_busy_connection_edits_are_pending_through_entire_queue_and_apply_to_next_single_run(window,monkeypatch):
     identify(window)
-    old={'sd':False,'pwm':False,'rcin':False,'all_i2c':True,'i2c4_scl_confirmed':False}
-    new={'sd':True,'pwm':True,'rcin':True,'all_i2c':False,'i2c4_scl_confirmed':True}
+    old={'sd':False,'pwm':False,'rcin':False}
+    new={'sd':True,'pwm':True,'rcin':True}
     window.session.setup=dict(old);sent=[]
     window.cycle.send=lambda op,**fields:sent.append((op,fields)) or len(sent)
-    window.cycle.start(['can.1','sd.rw','pwm.1','rcin.ppm','i2c.j5','i2c.j4'])
+    window.cycle.start(['can.1','sd.rw','pwm.1','rcin.ppm','imu.0.stream'])
     assert window.cycle.current=='can.1' and window.setup_button.isEnabled()
     edit_connected_dialog(window,monkeypatch,old,new)
     assert window.session.setup==old and window.pending_setup==new
@@ -100,12 +102,10 @@ def test_busy_connection_edits_are_pending_through_entire_queue_and_apply_to_nex
     edit_connected_dialog(window,monkeypatch,new,{'sd':False},accept=False)
     assert window.pending_setup==new and window.session.setup==old
     window.cycle.handle(Frame(3,0,0,{'event':'result','test':'can.1','request_id':1,'state':'passed'}))
-    assert window.cycle.current=='i2c.j5' and not window.cycle.waiting_manual
+    assert window.cycle.current=='imu.0.stream' and not window.cycle.waiting_manual
     for key in ('sd.rw','pwm.1','rcin.ppm'):
         assert window.session.results[key].evidence=={'not_connected':True}
-    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j5','request_id':2,'state':'passed'}))
-    assert window.session.results['i2c.j5'].evidence['shared_i2c2'] is True
-    assert window.session.results['i2c.j4'].evidence=={'shared_i2c2':True}
+    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'imu.0.stream','request_id':2,'state':'passed'}))
     assert not window.cycle.busy and window.session.setup==old
     window.begin_selected('sd.rw')
     assert window.pending_setup is None and window.session.setup==new
@@ -117,7 +117,7 @@ def test_full_start_uses_current_saved_connection_values(window,monkeypatch):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QCheckBox
     identify(window)
-    saved={'sd':True,'pwm':False,'rcin':False,'all_i2c':True,'i2c4_scl_confirmed':True}
+    saved={'sd':True,'pwm':False,'rcin':False}
     window.pending_setup=dict(saved)
     monkeypatch.setattr(window,'ask_setup',gui.Window.ask_setup.__get__(window))
     sent=[];errors=[]
@@ -134,13 +134,109 @@ def test_full_start_uses_current_saved_connection_values(window,monkeypatch):
     assert window.session.setup==saved and window.pending_setup is None
     assert window.cycle.full_run and window.cycle.current=='dut.identity'
     assert 'sd.rw' in window.cycle.queue
-    assert any(e['event']=='operator_setup' and e['i2c4_scl_confirmed'] for e in window.session.events)
+    assert any(e['event']=='operator_setup' and e['sd'] for e in window.session.events)
 
 
 def test_no_equipment_never_starts_or_shows_green(window):
     assert not window.start_button.isEnabled()
     assert all(r.state in ('not_tested', 'unavailable') for r in window.session.results.values())
     assert all(label.text() == '— В' for label in window.adc_labels.values())
+
+
+def test_live_polling_filter_mode_selection_and_profile_continue_skip(window):
+    from PySide6.QtTest import QTest
+    identify(window)
+    window.session.set_result('can.1','passed');window.refresh_results()
+    window.mode_box.setCurrentIndex(window.mode_box.findData('selected'))
+    window.table.selectRow(list(window.session.by_id).index('can.1'))
+    window.timer.start(20)
+    assert window.start_button.isEnabled()
+    window.result_filter.setCurrentIndex(window.result_filter.findData('problems'))
+    assert not window.start_button.isEnabled()
+    window.mode_box.setCurrentIndex(window.mode_box.findData('full'))
+    window.mode_box.setCurrentIndex(window.mode_box.findData('selected'))
+    window.result_filter.setCurrentIndex(window.result_filter.findData('all'))
+    assert window.start_button.isEnabled()  # No timer tick needed to fix a stale button.
+    QTest.qWait(260)
+    assert window.start_button.isEnabled()
+    window.optional_button.click();assert not window.start_button.isEnabled()
+    window.optional_button.click()
+    window.mode_box.setCurrentIndex(window.mode_box.findData('full'))
+    assert window.start_button.isEnabled()
+    window.profile_box.setCurrentIndex(window.profile_box.findData('v2_vib'))
+    window.profile_box.setCurrentIndex(window.profile_box.findData('v2'));identify(window)
+    sent=[];window.cycle.send=lambda op,**args:sent.append((op,args)) or len(sent)
+    window.cycle.start(['osd.video']);assert window.cycle.waiting_manual
+    window.continue_button.click()
+    assert sent[-1][1]['test']=='osd.video' and not window.cycle.waiting_manual
+    assert not window.start_button.isEnabled()
+    window.stop_all();assert not window.start_button.isEnabled()
+    window.on_frame(Frame(2,0,0,{'id':window.cycle.stop_id,'ok':True}))
+    assert window.start_button.isEnabled()
+    window.cycle.start(['osd.video']);window.skip_button.click()
+    assert not window.cycle.busy and window.session.results['osd.video'].state=='skipped'
+    window.session.dut['version']='0.3.12';window.update_readiness()
+    assert not window.start_button.isEnabled() and '0.3.13' in window.readiness_label.text()
+
+
+def test_full_i2c_connector_flow_pauses_before_and_after_each_test_without_wait_timeout(window):
+    from PySide6.QtTest import QTest
+    identify(window)
+    sent=[];window.cycle.send=lambda op,**args:sent.append((op,args)) or len(sent)
+    window.start()
+    while window.cycle.current not in ('i2c.j4','i2c.j5'):
+        key=window.cycle.current;assert key is not None
+        window.cycle.handle(Frame(3,0,0,{'event':'result','test':key,'request_id':window.cycle.pending_id,'state':'passed'}))
+    assert window.cycle.current=='i2c.j4'
+    window.timer.start(20)
+    for key,other in [('i2c.j4','i2c.j5'),('i2c.j5','i2c.j4')]:
+        assert window.cycle.current==key and window.cycle.cable['other']==other
+        assert 'Все остальные кабели' in window.action_text.text()
+        count=len(sent);token=window.cycle.cable['token']
+        window.session.clock=lambda:1000000.
+        QTest.qWait(250)
+        assert len(sent)==count and window.cycle.waiting_manual
+        window.continue_button.click();window.continue_button.click()
+        assert len(sent)==count+1 and sent[-1][1]['test']==key
+        window.cycle.handle(Frame(3,0,0,{'event':'result','test':key,'request_id':window.cycle.pending_id,'state':'passed'}))
+        assert window.cycle.restore_pending and window.session.results[key].state=='passed'
+        assert window.restore_button.isVisible() or not window.isVisible()
+        assert window.board_view._status_kind(window.session.results[key],key)=='passed'
+        count=len(sent);QTest.qWait(250);window.continue_button.click()
+        assert len(sent)==count and window.cycle.current==key
+        window.restore_button.click();window.cycle.restore_cable(token)
+        assert window.session.results[key].evidence['cable_restored_by_operator']
+    assert window.cycle.current=='i2c.j11' and not window.cycle.waiting_manual
+    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j11','request_id':window.cycle.pending_id,'state':'failed','code':2201}))
+    assert window.session.results['i2c.j11'].state=='failed'
+    assert 'GPS2' in window.session.html_report() and 'R20' in window.session.html_report()
+
+
+@pytest.mark.parametrize('outcome', ['failed','blocked'])
+def test_i2c_error_stop_disconnect_and_restore_preserve_result_and_allow_next_run(window,outcome):
+    identify(window);sent=[]
+    window.cycle.send=lambda op,**args:sent.append((op,args)) or len(sent)
+    window.cycle.start(['i2c.j4','i2c.j5'])
+    window.continue_button.click();token=window.cycle.cable['token']
+    window.cycle.handle(Frame(3,0,0,{'event':'result','test':'i2c.j4','request_id':window.cycle.pending_id,'state':outcome,'code':2201}))
+    assert window.cycle.restore_pending and window.session.results['i2c.j4'].state==outcome
+    assert window.board_view._status_kind(window.session.results['i2c.j4'],'i2c.j4')==('failed' if outcome=='failed' else 'attention')
+    window.stop_all()
+    assert not window.cycle.busy and window.cycle.restore_pending
+    assert window.session.results['i2c.j4'].state==outcome and 'Верните' in window.action_text.text()
+    window.disconnect('Тестовое отключение')
+    assert window.cycle.restore_pending and window.restore_button.isEnabled()
+    window.restore_button.click()
+    assert not window.cycle.cable and not window.cycle.busy
+    identify(window)
+    assert not window.start_button.isEnabled()  # STOP is still unconfirmed.
+    window.on_frame(Frame(2,0,0,{'id':window.cycle.stop_id,'ok':True}))
+    window.mode_box.setCurrentIndex(window.mode_box.findData('full'))
+    assert window.start_button.isEnabled()
+    window.cycle.start(['i2c.j4'])
+    assert window.cycle.cable['token']!=token and window.cycle.waiting_manual
+    window.cycle.restore_cable(token)
+    assert window.cycle.cable['phase']=='disconnect'
 
 
 def test_heater_buttons_require_fresh_capability_and_explicit_start_stop(window,monkeypatch):

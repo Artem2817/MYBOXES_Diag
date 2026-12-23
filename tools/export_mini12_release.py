@@ -47,6 +47,7 @@ def export(root,output,commit,tests_log,previous):
         full=verified_full_hex(fw,stem);memory=ihex(full)
         previous_manifest=read(previous/'manifest.json')
         old_image=previous/next(x['file'] for x in previous_manifest['files'] if x['role']==role)
+        assert sha(full)==sha(old_image), 'UI-only release must preserve the complete previous FULL HEX'
         boot={a:v for a,v in memory.items() if a<0x08020000}
         assert boot=={a:v for a,v in ihex(old_image).items() if a<0x08020000}
         assert min(memory)==0x08000000 and 0x08020000 in memory and len(boot)==20268 and max(memory)<0x081C0000
@@ -104,7 +105,7 @@ def export(root,output,commit,tests_log,previous):
                bundle=dict(file=base+archive.name,sha256=sha(archive),size=archive.stat().st_size),
                repository=config['repository'],release_url=f'https://github.com/{config["repository"]}/releases/tag/v{version}',
                sources_url=f'https://github.com/{config["repository"]}/tree/v{version}',source_commit=commit,
-               platform_commit=platform,previous_release='v0.3.6')
+               platform_commit=platform,previous_release='v'+previous_manifest['version'])
     write(output/'diagnostic-index.json',index)
     write(output/'manifest.json',manifest)
     shutil.copyfile(kit/'README.ru.md',output/'README.ru.md')

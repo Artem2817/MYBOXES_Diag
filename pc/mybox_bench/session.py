@@ -90,6 +90,8 @@ class Session:
                 session.results[key] = result
         if isinstance(report.get('events'), list):
             session.events = [event for event in report['events'] if isinstance(event, dict)]
+        if isinstance(report.get('setup'), dict):
+            session.setup = dict(report['setup'])  # Historical fields remain evidence, never new-run switches.
         raw = report.get('telemetry')
         session.archived_telemetry = {name: body for name, body in raw.items() if isinstance(body, dict)} if isinstance(raw, dict) else {}
         saved = report.get('adc_telemetry')
@@ -286,7 +288,17 @@ class Session:
         html += f'<p>Сеанс: {display(self.session_id)}. Необязательных шагов без запуска: {counts["optional_not_run"]}.</p>'
         table = '<table><thead><tr><th>Проверка</th><th>Статус</th><th>Код</th><th>Результат</th></tr></thead><tbody>'
         timeline = [event for event in self.events if event.get('event') in
-                    ('heater_command', 'heater_ready', 'heater_target_ack', 'heater_result', 'operator_setup', 'setup_changed', 'dut_identity', 'dut_link', 'control_handoff', 'stop', 'stop_ack', 'dut_ready', 'stop_unconfirmed')]
+                    ('i2c_cable', 'heater_command', 'heater_ready', 'heater_target_ack', 'heater_result', 'operator_setup', 'setup_changed', 'dut_identity', 'dut_link', 'control_handoff', 'stop', 'stop_ack', 'dut_ready', 'stop_unconfirmed')]
+        outstanding = {}
+        for event in self.events:
+            if event.get('event') == 'i2c_cable':
+                if event.get('action') == 'return_required':
+                    outstanding[event['token']] = event
+                elif event.get('action') == 'returned_confirmed':
+                    outstanding.pop(event['token'], None)
+        for event in outstanding.values():
+            cable = self.by_id.get(event.get('cable'))
+            html += '<p><b>Проверьте возврат кабеля: ' + display(cable.title if cable else event.get('cable')) + '.</b> Подтверждение возврата оператором ещё не записано.</p>'
         html += table + ''.join(rows[False]) + '</tbody></table>'
         html += '<details><summary>Необязательные проверки</summary>' + table + ''.join(rows[True]) + '</tbody></table></details>'
         if timeline:
@@ -323,13 +335,71 @@ class Cycle:
         self.stop_deadline = 0
         self.stop_problem = ''
         self.full_run = False
+        self.cable = None
+
+    @property
+    def restore_pending(self):
+        return bool(self.cable and self.cable['phase'] == 'restore')
+
+    @property
+    def cable_prompt(self):
+        if not self.cable:
+            return ''
+        test = self.session.by_id[self.cable['test']].title
+        other = ('GPS1 / Ser5 — длинное 10-контактное гнездо' if self.cable['other'] == 'i2c.j4'
+                 else 'I²C2 — отдельное 4-контактное гнездо')
+        if self.restore_pending:
+            result = self.session.results[self.cable['test']]
+            status = result_label(result)
+            return (f'{test}: {status}. Верните кабель «{other}» в то же гнездо на проверяемой плате. '
+                    'После возврата нажмите «Подключил обратно — продолжить». Возврат подтверждает оператор, программа его не обнаруживает.')
+        return (f'Проверяем {test}. Временно отключите от проверяемой платы кабель «{other}». '
+                f'Кабель «{test}» оставьте подключённым. Все остальные кабели остаются на месте. '
+                'Нажмите «Отключил — проверить». Программа полагается на ваше подтверждение отключения.')
+
+    def _cable_evidence(self):
+        if not self.cable:
+            return {}
+        return dict(cable_token=self.cable['token'], connector_test=self.cable['test'],
+                    parallel_cable=self.cable['other'], cable_disconnected_by_operator=self.cable['confirmed'],
+                    cable_restored_by_operator=False, automatic_cable_detection=False)
+
+    def _complete_step(self):
+        if self.cable and self.cable['phase'] == 'test':
+            self.session.results[self.current].evidence.update(self._cable_evidence())
+            self.cable['phase'] = 'restore'
+            self.session.log('i2c_cable', action='return_required', test=self.cable['test'], cable=self.cable['other'], token=self.cable['token'])
+            self.pending_id = None
+            self.awaiting = self.awaiting_confirmation = False
+            self.waiting_manual = True
+            self.changed()
+        else:
+            self._next()
+
+    def restore_cable(self, token):
+        if not self.restore_pending or token != self.cable['token']:
+            return
+        cable = self.cable
+        self.session.log('i2c_cable', action='returned_confirmed', test=cable['test'], cable=cable['other'],
+                         token=token, source='operator', automatic_detection=False)
+        result = self.session.results[cable['test']]
+        if result.evidence.get('cable_token') == token:
+            result.evidence = {**result.evidence, 'cable_restored_by_operator': True}
+        self.cable = None
+        self.waiting_manual = False
+        if self.current and not self.stop_problem:
+            self._next()
+        elif self.current:
+            self._reset_current()
+        else:
+            self.changed()
 
     @property
     def busy(self):
         return self.current is not None
 
     def start(self, ids=None):
-        if self.busy or self.stop_problem or self.session.archived_telemetry is not None:
+        if self.busy or self.cable or self.stop_problem or self.session.archived_telemetry is not None:
             return
         self.full_run = ids is None
         candidate_ids = self.session.by_id if self.full_run else ids
@@ -355,6 +425,9 @@ class Cycle:
         self._next()
 
     def _next(self):
+        if self.restore_pending:
+            self.changed()
+            return
         self.current = None
         self.pending_id = None
         self.confirmation_id = self.confirmation_answer = None
@@ -362,27 +435,21 @@ class Cycle:
         while self.queue:
             key = self.queue.pop(0)
             test = self.session.by_id[key]
-            i2c4_confirmed = self.session.setup.get('i2c4_scl_confirmed') is True
-            if self.full_run and self.session.profile == 'v2' and key == 'i2c.j11' and not i2c4_confirmed:
-                self.session.set_result(key, 'skipped', detail='У Mini 1.2 не установлена подтяжка SCL R20. Доработка не подтверждена.',
-                                        origin='operator', evidence={'i2c4_scl_unconfirmed': True})
-                continue
             missing = self._missing_equipment(key)
             if missing:
                 self.session.set_result(key, 'skipped', detail=f'{missing}: оператор указал отсутствие',
                                         origin='operator', evidence={'not_connected': True})
                 continue
-            all_i2c = self.session.profile == 'v2' and self.session.setup.get('all_i2c') is True
-            if all_i2c and key == 'i2c.j4':
-                self.session.set_result(key, 'skipped', detail='Отдельная ветвь не изолирована. См. результат общей шины I²C2.',
-                                        origin='pc', evidence={'shared_i2c2': True})
-                continue
             if test.needs_dut and not self.session.dut and key != 'dut.identity':
                 self.session.set_result(key, 'blocked', 1003, 'Нет идентифицированной проверяемой платы')
                 continue
             self.current = key
-            connected_i2c = all_i2c and (key == 'i2c.j5' or key == 'i2c.j11' and i2c4_confirmed)
-            if test.method in ('prepare', 'manual') and not connected_i2c:
+            if self.session.profile == 'v2' and key in ('i2c.j4', 'i2c.j5'):
+                self.cable = dict(test=key, other='i2c.j5' if key == 'i2c.j4' else 'i2c.j4',
+                                  phase='disconnect', token=uuid.uuid4().hex, confirmed=False)
+                self.waiting_manual = True
+                self.session.set_result(key, 'needs_action', 9002, self.cable_prompt, origin='operator_required')
+            elif test.method in ('prepare', 'manual'):
                 self.waiting_manual = True
                 self.session.set_result(key, 'needs_action', 9002, test.prompt, origin='operator_required')
             else:
@@ -405,20 +472,26 @@ class Cycle:
         self.waiting_manual = False
         self.awaiting_confirmation = False
         self.awaiting = True
-        self.session.set_result(test.id, 'running', detail=test.prompt if test.method=='prepare' else 'Ожидание подтверждения команды')
+        self.session.set_result(test.id, 'running', detail=test.prompt if test.method=='prepare' else 'Ожидание подтверждения команды', evidence=self._cable_evidence())
         self.pending_id = self.send('run', test=test.id, profile=self.session.profile)
         if type(self.pending_id) is not int or self.pending_id <= 0:
             self.session.set_result(test.id, 'blocked', 1005, 'Команда не отправлена тестеру')
             self.queue = []
-            self.current = self.pending_id = None
             self.awaiting = False
-            self.changed()
+            self._complete_step()
             return
         self.deadline = self.session.clock() + test.timeout_s
         self.changed()
 
     def continue_step(self):
         if self.current and self.waiting_manual and not self.awaiting_confirmation:
+            if self.restore_pending:
+                return  # A separate, deliberate return confirmation is required.
+            if self.cable and self.cable['phase'] == 'disconnect':
+                self.cable['confirmed'] = True
+                self.cable['phase'] = 'test'
+                self.session.log('i2c_cable', action='disconnected_confirmed', test=self.current, cable=self.cable['other'],
+                                 token=self.cable['token'], source='operator', automatic_detection=False)
             self._run()
 
     def manual(self, answer):
@@ -441,6 +514,14 @@ class Cycle:
         self.changed()
 
     def skip(self):
+        if self.cable and self.current and self.waiting_manual:
+            if self.restore_pending:
+                return
+            self.session.set_result(self.current, 'skipped', detail='Проверка разъёма пропущена оператором.',
+                                    origin='operator', evidence={**self._cable_evidence(), 'operator_skipped': True})
+            self.cable['phase'] = 'test'
+            self._complete_step()
+            return
         if self.current and self.waiting_manual:
             key = self.current
             if self.awaiting_confirmation:
@@ -496,7 +577,7 @@ class Cycle:
             return
         if frame.kind == 2 and type(body.get('id')) is int and body.get('id') == self.pending_id and not body.get('ok', False):
             self.session.set_result(self.current, 'blocked', body.get('code', 1006), body.get('detail', 'Команда отклонена'))
-            self._next()
+            self._complete_step()
         if frame.kind == 3 and body.get('event') == 'result' and body.get('test') == self.current and type(body.get('request_id')) is int and body.get('request_id') == self.pending_id:
             state = body.get('state', 'failed')
             if not isinstance(state, str):
@@ -509,10 +590,8 @@ class Cycle:
             # A manual result can only come from the explicit operator action.
             if state.startswith('manual_') or state not in TERMINAL | {'needs_action'}:
                 return
-            if self.current == 'i2c.j5' and self.session.profile == 'v2' and self.session.setup.get('all_i2c') is True:
-                body = {**body, 'detail': 'Общая шина I²C2 через параллельные выводы I²C2 и GPS1. '
-                                           'Раздельный результат по кабелям не получен. ' + body.get('detail', ''),
-                        'evidence': {**(body.get('evidence') or {}), 'shared_i2c2': True}}
+            if self.cable:
+                body = {**body, 'evidence': {**(body.get('evidence') or {}), **self._cable_evidence()}}
             self.session.set_result(self.current, state, body.get('code', 0), body.get('detail', ''),
                                     body.get('expected'), body.get('actual'), body.get('origin', 'tester'), body.get('duration_ms', 0),
                                     body.get('stage', ''), body.get('direction', ''), body.get('evidence'))
@@ -524,7 +603,7 @@ class Cycle:
             if state == 'needs_action':
                 if self.session.by_id[self.current].method != 'manual':
                     self.session.set_result(self.current, 'blocked', 9002, 'Нужна внешняя проверка, автоматический результат не получен')
-                    self._next()
+                    self._complete_step()
                     return
                 self.waiting_manual = True
                 self.awaiting_confirmation = True
@@ -532,7 +611,7 @@ class Cycle:
                 self.deadline = self.session.clock() + 30
                 self.changed()
             else:
-                self._next()
+                self._complete_step()
 
     def tick(self):
         if self.stop_id and self.session.clock() > self.stop_deadline:
@@ -553,7 +632,7 @@ class Cycle:
 
     def stop(self, detail='Остановлено оператором', *, code=0, stage=''):
         self._request_stop()
-        if self.current:
+        if self.current and not self.restore_pending:
             self.session.set_result(self.current, 'cancelled', code=code, detail=detail, origin='pc', stage=stage)
         self.queue = []
         self._reset_current()
@@ -569,6 +648,13 @@ class Cycle:
             self.queue.clear()
 
     def _reset_current(self):
+        if self.cable:
+            if self.current:
+                self.session.results[self.current].evidence.update(self._cable_evidence())
+                if not self.cable['confirmed']:
+                    self.session.results[self.current].evidence['not_measured'] = True
+            self.cable['phase'] = 'restore'
+            self.session.log('i2c_cable', action='return_required', test=self.cable['test'], cable=self.cable['other'], token=self.cable['token'])
         self.current = None
         self.pending_id = None
         self.confirmation_id = self.confirmation_answer = None

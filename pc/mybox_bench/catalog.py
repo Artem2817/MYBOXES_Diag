@@ -47,15 +47,16 @@ def tests_for(profile):
     tests += [Test('rcin.ppm', 'RCIN: известные каналы PPM', 'RCIN'),
               Test('rcin.sbus', 'RCIN: кадры SBUS', 'RCIN', 'unavailable', prompt='SBUS пока не реализован; в этот прогон не входит.'),
               Test('rcin.loss', 'RCIN: потеря сигнала', 'RCIN')]
-    for port in ('j5', 'j4', 'j11'):
+    for port in (('j4', 'j5', 'j11') if profile == 'v2' else ('j5', 'j4', 'j11')):
         title = i2c_label(port)
         if profile == 'v2' and port == 'j11':
-            prompt = f'{title}. {MINI12_I2C4_SCL} I²C2 может оставаться подключённой.'
+            prompt = (f'{title}. Оставьте остальные кабели подключёнными. Нажмите «Продолжить», чтобы проверить обмен. '
+                      'У штатной Mini 1.2 может отсутствовать подтяжка SCL R20; результат попытки будет сохранён.')
         elif profile == 'v2':
-            prompt = f'{title}. Для проверки только этой ветви изолируйте второй вывод I²C2. Остальные шины можно оставить подключёнными.'
+            prompt = f'{title}: следуйте подсказке отключения и возврата одного кабеля.'
         else:
             prompt = f'{title}. Подключите только эту пару SCL/SDA. Остальные внешние пары I²C отключите. UART и GND можно оставить.'
-        tests.append(Test(f'i2c.{port}', title, 'I²C', 'prepare', prompt=prompt))
+        tests.append(Test(f'i2c.{port}', title, 'I²C', 'automatic' if profile == 'v2' and port == 'j11' else 'prepare', prompt=prompt))
     for n in range(2 if profile == 'v2_vib' else 1):
         for kind, title in [('identity', 'ID и конфигурация'), ('stream', 'новые измерения'), ('selftest', 'встроенный self-test')]:
             tests.append(Test(f'imu.{n}.{kind}', f'IMU{n}: {title}', 'Датчики'))
